@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 [autoload]
 
 GameInput="*res://scripts/autoload/game_input.gd"
+Run="*res://scripts/autoload/run.gd"
 
 [display]
 
@@ -21,6 +22,14 @@ window/size/window_height_override=810
 window/stretch/mode="viewport"
 window/stretch/aspect="keep"
 window/stretch/scale_mode="integer"
+
+[layer_names]
+
+2d_physics/layer_1="world"
+2d_physics/layer_2="player"
+2d_physics/layer_3="enemy"
+2d_physics/layer_4="player_hurtbox"
+2d_physics/layer_5="enemy_hurtbox"
 
 [physics]
 
@@ -34,3 +43,10 @@ textures/canvas_textures/default_texture_filter=0
 2d/snap/snap_2d_transforms_to_pixel=true
 2d/snap/snap_2d_vertices_to_pixel=true
 environment/defaults/default_clear_color=Color(0.051, 0.043, 0.063, 1)
+
+[shader_globals]
+
+world_restore={
+"type": "float",
+"value": 0.0
+}

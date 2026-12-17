@@ -9,6 +9,7 @@ const KEYS := {
 	"move_right": [KEY_D, KEY_RIGHT],
 	"attack": [KEY_J, KEY_SPACE],
 	"dash": [KEY_K, KEY_SHIFT],
+	"restart": [KEY_R],
 }
 const PAD_BUTTONS := {
 	"attack": JOY_BUTTON_X,
