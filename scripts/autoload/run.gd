@@ -1,56 +1,95 @@
 extends Node
-## State of the current run: collected colors (reset on death) and the world-restore value
-## driving the global `world_restore` shader uniform.
-
+## A pilgrimage lasts until an explicit new journey. Death only resets the duel.
 signal colors_changed
-signal world_restore_changed(value: float)
+signal progress_changed
 
-const THRESHOLDS := [3, 7, 12]   # orbs needed for color level 1 / 2 / 3
-
-var orbs := {"red": 0, "yellow": 0}
+var crystals: Array[int] = []
+var defeated: Array[int] = []
+var echoes: Array[int] = []
+var flawless: Array[int] = []
+var weapon := Crystals.EMPTY
+var step := Crystals.EMPTY
 var world_restore := 0.0
 
 
 func reset() -> void:
-	for c in orbs:
-		orbs[c] = 0
+	weapon = Crystals.EMPTY
+	step = Crystals.EMPTY
+	crystals.clear()
+	defeated.clear()
+	echoes.clear()
+	flawless.clear()
 	Engine.time_scale = 1.0
 	Fx._hitstops = 0
-	set_world_restore(0.0)
+	_restore()
 	colors_changed.emit()
 
 
-func add_orb(color: String, n := 1) -> void:
-	orbs[color] += n
-	colors_changed.emit()
-
-
-func level(color: String) -> int:
-	var lv := 0
-	for t in THRESHOLDS:
-		if orbs[color] >= t:
-			lv += 1
-	return lv
-
-
-## 0..1 progress towards the next level (1.0 when maxed).
-func progress(color: String) -> float:
-	var lv := level(color)
-	if lv >= THRESHOLDS.size():
-		return 1.0
-	var lo: int = 0 if lv == 0 else THRESHOLDS[lv - 1]
-	return float(orbs[color] - lo) / float(THRESHOLDS[lv] - lo)
-
-
-func has_mix() -> bool:
-	return level("red") >= 1 and level("yellow") >= 1
-
-
-func dominant() -> String:
-	return "yellow" if orbs.yellow > orbs.red else "red"
-
-
-func set_world_restore(v: float) -> void:
-	world_restore = clampf(v, 0.0, 1.0)
+func _restore() -> void:
+	world_restore = float(defeated.size()) / Crystals.ALL.size()
 	RenderingServer.global_shader_parameter_set("world_restore", world_restore)
-	world_restore_changed.emit(world_restore)
+	progress_changed.emit()
+
+
+func take_seed() -> void:
+	if not crystals.is_empty():
+		return
+	weapon = Crystals.Hue.EMBER
+	crystals.append(weapon)
+	colors_changed.emit()
+	_restore()
+
+
+func can_challenge(hue: int) -> bool:
+	if weapon == Crystals.EMPTY or not Crystals.ALL.has(hue):
+		return false
+	return hue != Crystals.Hue.EMBER or crystals.size() == Crystals.ALL.size()
+
+
+func victory(hue: int, trial := false) -> void:
+	if trial and defeated.has(hue) and not flawless.has(hue):
+		flawless.append(hue)
+		progress_changed.emit()
+	if defeated.has(hue) or not can_challenge(hue):
+		return
+	defeated.append(hue)
+	if not crystals.has(hue):
+		crystals.append(hue)
+		if step == Crystals.EMPTY:
+			step = hue
+		colors_changed.emit()
+	_restore()
+
+
+func equip(slot: int, hue: int) -> bool:
+	if not crystals.has(hue) or slot not in [0, 1]:
+		return false
+	if (slot == 0 and step == hue) or (slot == 1 and weapon == hue):
+		return swap()
+	if slot == 0:
+		weapon = hue
+	else:
+		step = hue
+	colors_changed.emit()
+	return true
+
+
+func swap() -> bool:
+	if step == Crystals.EMPTY:
+		return false
+	var old := weapon
+	weapon = step
+	step = old
+	colors_changed.emit()
+	return true
+
+
+func remember(index: int) -> void:
+	if index not in [0, 1, 2] or echoes.has(index):
+		return
+	echoes.append(index)
+	progress_changed.emit()
+
+
+func complete() -> bool:
+	return defeated.size() == Crystals.ALL.size()

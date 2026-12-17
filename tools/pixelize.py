@@ -118,8 +118,13 @@ def main():
     rgba = np.array(Image.open(a.input).convert("RGBA"))
 
     mask = remove_background(rgba, a.bg, a.bg_tol)
-    d = ((rgb_to_lab(rgba[..., :3])[..., None, :] - rgb_to_lab(pal)[None, None]) ** 2).sum(-1)
-    idx = d.argmin(-1).astype(np.int32)
+    # Avoid an H × W × palette × channels temporary for full-scene atlases.
+    lab_palette = rgb_to_lab(pal)
+    idx = np.empty(mask.shape, dtype=np.int32)
+    for y in range(0, len(rgba), 64):
+        block = rgb_to_lab(rgba[y:y+64, :, :3])
+        d = ((block[..., None, :] - lab_palette) ** 2).sum(-1)
+        idx[y:y+64] = d.argmin(-1)
 
     s = detect_grid(idx, mask) if a.grid == "auto" else int(a.grid)
     small = downsample(idx, mask, s) if s > 1 else np.where(mask, idx, -1)

@@ -1,7 +1,15 @@
 class_name Fx
-## Game-feel helpers: hitstop and screen shake.
-
-static var _hitstops := 0   # overlapping hitstops; time resumes when the last one ends
+## Short, deterministic cues. Allocate each waveform once, even on a retry.
+const CUES := {
+	"step": [126, 0.055, 0.65], "cut": [680, 0.12, 0.55], "throw": [830, 0.18, 0.22],
+	"hurt": [240, 0.24, 0.25], "dash": [420, 0.14, 0.55], "lift": [420, 0.46, 0.09],
+	"blast": [110, 0.34, 0.36], "charge": [880, 0.19, 0.02], "parry": [1400, 0.25, 0.02],
+	"block": [490, 0.115, 0.1], "gong": [220, 1.24, 0.01], "lock": [550, 0.2, 0.03], "surf": [120, 0.71, 0.65],
+	"note0": [330, 0.58, 0.0], "note1": [440, 0.58, 0.0], "note2": [554, 0.58, 0.0],
+	"note3": [660, 0.58, 0.0], "awaken": [88, 1.25, 0.04], "win": [330, 1.7, 0.0],
+}
+static var sounds := {}
+static var _hitstops := 0
 
 
 static func hitstop(duration := 0.05) -> void:
@@ -19,3 +27,52 @@ static func shake(amount: float) -> void:
 	var cam := tree.root.get_viewport().get_camera_2d()
 	if cam and cam.has_method("add_trauma"):
 		cam.add_trauma(amount)
+
+
+static func burst(parent: Node, at: Vector2, color: Color) -> void:
+	var spark := ColorBurst.new()
+	spark.position = at
+	spark.color = color
+	parent.add_child(spark)
+
+
+static func sound(at: Node, kind: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not sounds.has(kind):
+		sounds[kind] = _sample(kind)
+	var voice := AudioStreamPlayer.new()
+	voice.stream = sounds[kind]
+	voice.volume_db = -17 if kind == "step" else -7
+	at.add_child(voice)
+	voice.finished.connect(voice.queue_free)
+	voice.play()
+
+
+static func _sample(kind: String) -> AudioStreamWAV:
+	var spec: Array = CUES[kind]
+	var stream := AudioStreamWAV.new()
+	stream.mix_rate = 22050
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	var samples := PackedByteArray()
+	var n := int(stream.mix_rate * spec[1])
+	samples.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var pitch := -0.42
+	if kind in ["lift", "charge"]:
+		pitch = 0.35
+	elif kind.begins_with("note") or kind in ["win", "gong", "awaken"]:
+		pitch = 0.0
+	for i in n:
+		var t := float(i) / n
+		var a := float(TAU * spec[0] * i / stream.mix_rate)
+		var tone := sin(a * (1.0 + t * pitch))
+		if pitch == 0:
+			tone += sin(a * 2.005) * 0.37 + sin(a * 3.04) * 0.12
+		if kind == "win":
+			tone += sin(a * 1.5) * 0.62 + sin(a * 1.25) * 0.3
+		var value := lerpf(tone, rng.randf_range(-1, 1), spec[2])
+		samples.encode_s16(i * 2, int(value * pow(1 - t, 2) * minf(1, i / 60.0) * 10500))
+	stream.data = samples
+	return stream
