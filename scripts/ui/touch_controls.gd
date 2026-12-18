@@ -46,6 +46,9 @@ func _buttons() -> Array:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		# This layer may consume the event before the GameInput autoload sees it.
+		GameInput.touch = true
+		GameInput.pad = false
 		if event.pressed:
 			_touch_down(event.index, event.position)
 		else:

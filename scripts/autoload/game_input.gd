@@ -39,8 +39,9 @@ const TOUCH_GLYPHS := {
 	"atlas": "圖", "swap": "換", "back": "退", "restart": "試",
 }
 var pad := false
-## Last input came from a touchscreen. Starts on for mobile browsers.
-var touch := OS.has_feature("web_android") or OS.has_feature("web_ios")
+## Last input came from a touchscreen. Starts on for touch-capable web browsers
+## (Godot 4.8 has no web_android feature tag, so ask the display server).
+var touch := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
 
 
 func glyph(action: String) -> String:
@@ -74,6 +75,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
 		pad = true
 		touch = false
-	elif event is InputEventKey or (event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION):
+	elif event is InputEventKey:
 		pad = false
 		touch = false
+	elif event is InputEventMouseButton:
+		# Phones may follow a tap with a compatibility mouse click; keep touch mode.
+		pad = false
