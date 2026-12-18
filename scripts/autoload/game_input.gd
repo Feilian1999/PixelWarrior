@@ -39,9 +39,10 @@ const TOUCH_GLYPHS := {
 	"atlas": "圖", "swap": "換", "back": "退", "restart": "試",
 }
 var pad := false
-## Last input came from a touchscreen. Starts on for touch-capable web browsers
-## (Godot 4.8 has no web_android feature tag, so ask the display server).
-var touch := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+## Last input came from a touchscreen. Starts on for phones and tablets: a web
+## browser whose main pointer is coarse. Touch laptops start in keyboard mode and
+## switch on their first touch. (Godot 4.8 has no web_android feature tag.)
+var touch := false
 
 
 func glyph(action: String) -> String:
@@ -51,6 +52,8 @@ func glyph(action: String) -> String:
 
 
 func _ready() -> void:
+	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+		touch = bool(JavaScriptBridge.eval("window.matchMedia('(pointer: coarse)').matches", true))
 	for action in KEYS:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.25)

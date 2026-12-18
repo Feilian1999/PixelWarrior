@@ -73,6 +73,28 @@ func _run() -> void:
 	await _tap(Hud.CLOSE.get_center() + hud._off)
 	_check(hud.page == Hud.Page.PLAY, "chart closes")
 
+	# A second finger taps an icon while the thumb holds the stick.
+	await _press(1, Vector2(70, 300))
+	await _drag(1, Vector2(100, 300))
+	await _press(2, Vector2(40, 16))
+	_check(hud.page == Hud.Page.GEMS, "second finger opens crystals while walking")
+	_check(not Input.is_action_pressed("move_right"), "panel releases the stick")
+	await _release(2, Vector2(40, 16))
+	await _release(1, Vector2(100, 300))
+	await _tap(Hud.CLOSE.get_center() + hud._off)
+
+	# Long-press 試 on the chart restarts without leaving the action held.
+	await _tap(Vector2(hud._view.x - 50, 16))
+	var restart: Vector2 = touch._buttons()[0][2]
+	await _press(3, restart)
+	await _wait(110)
+	var main2 := get_tree().current_scene
+	_check(main2 != null and main2.hud != hud, "long-press restarts the journey")
+	_check(not Input.is_action_pressed("restart"), "restart is not stuck after reload")
+	await _release(3, restart)
+	hud = main2.hud
+	await _wait(10)
+
 	# Wider phone screen: the view expands instead of adding bars.
 	get_window().size = Vector2i(1688, 780)
 	await _wait(30)

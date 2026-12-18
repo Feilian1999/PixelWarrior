@@ -59,6 +59,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(finger: int, at: Vector2) -> void:
+	if hud.tap_icons(at):
+		get_viewport().set_input_as_handled()
+		return
 	for b in _buttons():
 		if at.distance_to(b[2]) <= b[3] + 8:
 			_held[finger] = b[0]
@@ -90,6 +93,15 @@ func _steer(at: Vector2) -> void:
 			Input.action_press(MOVES[i], amounts[i])
 		else:
 			Input.action_release(MOVES[i])
+
+
+## A reload (long-press 試 on the chart) frees this layer while a finger is down;
+## Input.action_press would otherwise stay pressed into the next scene.
+func _exit_tree() -> void:
+	_release_stick()
+	for action in _held.values():
+		Input.action_release(action)
+	_held.clear()
 
 
 func _release_stick() -> void:

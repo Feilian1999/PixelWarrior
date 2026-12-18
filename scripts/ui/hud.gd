@@ -259,12 +259,7 @@ func _input(event: InputEvent) -> void:
 	_layout()
 	var at: Vector2 = event.position
 	if page == Page.PLAY:
-		if world.player.state == Player.State.VAULT or (world.boss and world.boss.phase == Titan.FALL):
-			return
-		if Rect2(4, 4, 116, 28).has_point(at):
-			open(Page.GEMS)
-		elif world.active < 0 and Rect2(_view.x - 114, 4, 110, 28).has_point(at):
-			open(Page.MAP)
+		tap_icons(at)
 		return
 	at -= _off
 	if page in [Page.GEMS, Page.MAP] and CLOSE.has_point(at):
@@ -292,6 +287,23 @@ func _input(event: InputEvent) -> void:
 			_confirm()
 		elif Rect2(240, 156, 150, 33).has_point(at):
 			_cancel_page()
+
+
+## The crystal and region icons. Touch calls this for any finger, since Godot
+## only turns the first finger into a mouse click. Returns true when one was hit.
+func tap_icons(at: Vector2) -> bool:
+	if page != Page.PLAY:
+		return false
+	if world.player.state == Player.State.VAULT or (world.boss and world.boss.phase == Titan.FALL):
+		return false
+	_layout()
+	if Rect2(4, 4, 116, 28).has_point(at):
+		open(Page.GEMS)
+		return true
+	if world.active < 0 and Rect2(_view.x - 114, 4, 110, 28).has_point(at):
+		open(Page.MAP)
+		return true
+	return false
 
 
 # ---- Pixel lettering and carved UI ----
