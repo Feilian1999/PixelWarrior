@@ -25,7 +25,28 @@ const AXES := {
 	"move_up": [JOY_AXIS_LEFT_Y, -1.0], "move_down": [JOY_AXIS_LEFT_Y, 1.0],
 	"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
 }
+## Prompt glyphs per input mode. Touch glyphs match the on-screen buttons.
+const KEY_GLYPHS := {
+	"move": "WASD／方向鍵", "attack": "J", "dash": "K", "interact": "E", "socket": "C",
+	"atlas": "M", "swap": "Q", "back": "Esc", "restart": "R",
+}
+const PAD_GLYPHS := {
+	"move": "左搖桿", "attack": "X", "dash": "A", "interact": "Y", "socket": "LB",
+	"atlas": "Back", "swap": "RB", "back": "B", "restart": "Start",
+}
+const TOUCH_GLYPHS := {
+	"move": "左側搖桿", "attack": "斬", "dash": "衝", "interact": "觸", "socket": "晶",
+	"atlas": "圖", "swap": "換", "back": "退", "restart": "試",
+}
 var pad := false
+## Last input came from a touchscreen. Starts on for mobile browsers.
+var touch := OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
+func glyph(action: String) -> String:
+	if touch:
+		return TOUCH_GLYPHS[action]
+	return PAD_GLYPHS[action] if pad else KEY_GLYPHS[action]
 
 
 func _ready() -> void:
@@ -47,7 +68,12 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
-		pad = true
-	elif event is InputEventKey or event is InputEventMouseButton:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		touch = true
 		pad = false
+	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
+		pad = true
+		touch = false
+	elif event is InputEventKey or (event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION):
+		pad = false
+		touch = false

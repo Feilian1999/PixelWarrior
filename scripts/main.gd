@@ -18,3 +18,6 @@ func _ready() -> void:
 	hud.world = room
 	hud.travelled.connect(cam.snap)
 	add_child(hud)
+	var touch := TouchControls.new()
+	touch.hud = hud
+	add_child(touch)

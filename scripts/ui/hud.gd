@@ -43,9 +43,6 @@ var _off := Vector2.ZERO
 func _ready() -> void:
 	layer = 10
 	process_physics_priority = -10
-	_view = Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
-			ProjectSettings.get_setting("display/window/size/viewport_height"))
-	_off = ((_view - Vector2(480, 270)) / 2).floor()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_canvas)
@@ -56,13 +53,21 @@ func _ready() -> void:
 	_map.visible = false
 	add_child(_map)
 	_markers.visible = false
-	_markers.position = _off
 	add_child(_markers)
 	_markers.draw.connect(_pins.bind(_markers))
 	_canvas.draw.connect(_paint)
 	world.notice.connect(show_notice)
 	world.defeated.connect(func(): open(Page.DOWN))
 	world.cleared.connect(_victory)
+	_layout()
+
+
+## The view widens on wide screens (stretch aspect "expand").
+func _layout() -> void:
+	_view = get_viewport().get_visible_rect().size
+	_off = ((_view - Vector2(480, 270)) / 2).floor()
+	_map.position = CHART_AT + _off
+	_markers.position = _off
 
 
 func show_notice(title: String, info: String) -> void:
@@ -139,6 +144,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	_layout()
 	_canvas.queue_redraw()
 	if page == Page.MAP:
 		_markers.queue_redraw()
@@ -250,6 +256,7 @@ func _hint(s: String) -> void:
 func _input(event: InputEvent) -> void:
 	if event is not InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 		return
+	_layout()
 	var at: Vector2 = event.position
 	if page == Page.PLAY:
 		if world.player.state == Player.State.VAULT or (world.boss and world.boss.phase == Titan.FALL):
@@ -377,7 +384,7 @@ func _play() -> void:
 		_canvas.draw_line(Vector2(11, 23), Vector2(44, 23), JADE, 2)
 	_gem(Vector2(58, 17), Run.weapon, 9)
 	_gem(Vector2(78, 17), Run.step, 9)
-	_label("LB" if GameInput.pad else "C", 97, 21, DIM)
+	_label(GameInput.glyph("socket"), 97, 21, DIM)
 	if hero.dash_cd > 0:
 		_canvas.draw_rect(Rect2(70, 26, 16 * (1 - hero.dash_cd / Player.COOLDOWN), 1), GOLD)
 	if hero.spare or hero.rewind > 0:
@@ -387,7 +394,7 @@ func _play() -> void:
 		return
 	_box(Rect2(_view.x - 122, 5, 117, 24), INK, EDGE)
 	_label(Basin.region(hero.position), _view.x - 115, 21, WHITE)
-	_label("Back" if GameInput.pad else "M", _view.x - 39, 21, GOLD)
+	_label(GameInput.glyph("atlas"), _view.x - 39, 21, GOLD)
 	var prompt := world.prompt()
 	if _notice_time > 0:
 		_box(Rect2(_view.x / 2 - 168, _view.y - 56, 336, 50), INK, EDGE)
@@ -426,7 +433,7 @@ func _sockets() -> void:
 		var box: Rect2 = SOCKETS[i]
 		var col := PaletteLib.tint(hue)
 		_box(box, INK, GOLD if focus == i else EDGE)
-		_label(("X" if GameInput.pad else "J") + "　武器" if i == 0 else ("A" if GameInput.pad else "K") + "　身法",
+		_label(("" if GameInput.touch else (GameInput.glyph("attack") if i == 0 else GameInput.glyph("dash")) + "　") + ("武器" if i == 0 else "身法"),
 				x - 85, 68, GOLD if focus == i else DIM)
 		var center := Vector2(x, 82)
 		for j in 2:
@@ -439,7 +446,7 @@ func _sockets() -> void:
 			skill = Crystals.CUTS[hue] if i == 0 else Crystals.DODGES[hue]
 		_center(title, x, 122, col)
 		_center(skill, x, 138, WHITE if hue >= 0 else DIM)
-	_center("RB" if GameInput.pad else "Q", 240, 98, GOLD)
+	_center("換" if GameInput.touch else GameInput.glyph("swap"), 240, 98, GOLD)
 	for i in 4:
 		var chip := _chip(i)
 		var owned := Run.crystals.has(i)
@@ -457,8 +464,11 @@ func _sockets() -> void:
 	if not Run.crystals.has(cursor):
 		status = "來源　" + Crystals.PLACES[cursor] + ("的赤燼" if cursor == 0 else "・" + Crystals.TITLES[cursor])
 	_center(_tip if _tip_time > 0 else status, 240, 216, WHITE if _tip_time > 0 else DIM)
-	_center("左右 選槽　上下 選晶　X 裝入　RB 對調　B 返回" if GameInput.pad else
-			"左右 選槽　上下 選晶　J 裝入　Q 對調　C 返回", 240, 244)
+	var help := "點選上方的槽，再點下方的水晶裝入　點中間 換 對調　點 × 關閉"
+	if not GameInput.touch:
+		help = "左右 選槽　上下 選晶　%s 裝入　%s 對調　%s 返回" % [
+				GameInput.glyph("attack"), GameInput.glyph("swap"), "B" if GameInput.pad else "C"]
+	_center(help, 240, 244)
 
 
 func _pin(i: int) -> Vector2:
@@ -518,10 +528,12 @@ func _chart() -> void:
 	if marked < 4:
 		var available := marked == 0 or Run.defeated.has(marked)
 		_box(Rect2(302, 175, 142, 28), INK, JADE if available else EDGE)
-		_center(("Y" if GameInput.pad else "E") + "　傳送" if available else "尚未復色", 373, 194, JADE if available else DIM)
+		_center(("點此" if GameInput.touch else GameInput.glyph("interact")) + "　傳送" if available else "尚未復色", 373, 194, JADE if available else DIM)
 	else:
 		_center("記憶　%d／3" % Run.echoes.size(), 373, 193, DIM)
 	var help := "方向 選擇　B 關閉　長按 Start 重新啟程" if GameInput.pad else "方向 選擇　M 關閉　長按 R 重新啟程"
+	if GameInput.touch:
+		help = "點選地點　點 × 關閉　長按右下 試 重新啟程"
 	_center(_tip if _tip_time > 0 else help, 240, 244)
 	if _reset > 0:
 		_canvas.draw_rect(Rect2(35, 248, 410 * _reset / 1.5, 3), PaletteLib.RED)
@@ -546,6 +558,6 @@ func _dialog() -> void:
 		cancel = "繼續戰鬥"
 	_center(title, 240, 108, GOLD if page == Page.END else WHITE, 24)
 	_center(detail, 240, 135, JADE)
-	_center(("X　" if GameInput.pad else "J　") + ok, 240 if page == Page.END else 165, 176, WHITE)
+	_center(("" if GameInput.touch else GameInput.glyph("attack") + "　") + ok, 240 if page == Page.END else 165, 176, WHITE)
 	if page != Page.END:
-		_center(("A　" if GameInput.pad else "K　") + cancel, 315, 176, WHITE)
+		_center(("" if GameInput.touch else GameInput.glyph("dash") + "　") + cancel, 315, 176, WHITE)

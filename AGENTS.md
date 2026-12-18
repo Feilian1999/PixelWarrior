@@ -26,6 +26,7 @@ Instructions for AI coding agents (Codex, Claude Code, …) working in this repo
 
 - Use static typing where type inference fails (Godot errors on `:=` with untyped values).
 - When spawning nodes as siblings, set `position` (local), not `global_position` before `add_child`.
+- Touch: `scripts/ui/touch_controls.gd` presses the normal input actions; prompts use `GameInput.glyph(action)` so keyboard, pad and touch labels stay in sync. Web landscape lock / rotate prompt lives in the Web preset `html/head_include`.
 - Physics layers live in `scripts/core/layers.gd`; palette colors for code-drawn VFX in `scripts/core/palette_lib.gd`.
 
 ## Verify before finishing
@@ -33,7 +34,7 @@ Instructions for AI coding agents (Codex, Claude Code, …) working in this repo
 ```
 sh tools/check.sh
 ```
-Imports the project, then runs the slice, trials, routes and hearts suites headless (routes takes several minutes). Exit code 0 means everything passed; on failure it prints the log to check.
+Imports the project, then runs the slice, trials, routes, hearts and touch suites headless (routes takes several minutes). Exit code 0 means everything passed; on failure it prints the log to check.
 
 ## Do not
 

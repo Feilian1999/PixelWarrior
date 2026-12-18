@@ -46,7 +46,10 @@ func _physics_process(_delta: float) -> void:
 		Run.take_seed()
 		Fx.burst(effects, Basin.SEED, PaletteLib.RED)
 		Fx.sound(self, "win")
-		var controls := "X 攻擊／蓄力　A 衝刺　LB 雙晶　Back 地圖" if GameInput.pad else "J 攻擊／蓄力　K 衝刺　C 雙晶　M 地圖"
+		var g := GameInput.glyph
+		var controls := "%s 攻擊／蓄力　%s 衝刺　%s 雙晶　%s 地圖" % [g.call("attack"), g.call("dash"), g.call("socket"), g.call("atlas")]
+		if GameInput.touch:
+			controls = "斬 攻擊／蓄力　衝 衝刺　點左上水晶 雙晶　點右上 地圖"
 		notice.emit("拾得赤燼", controls)
 		return
 	if spring >= 0 and (Input.is_action_just_pressed("dash") or use):
@@ -162,19 +165,19 @@ func travel(id: int) -> void:
 
 
 func prompt() -> String:
-	var use := "Y" if GameInput.pad else "E"
+	var use := GameInput.glyph("interact")
 	if spring >= 0:
-		return ("A" if GameInput.pad else "K") + "　乘風越過斷崖"
+		return GameInput.glyph("dash") + "　乘風越過斷崖"
 	if memory >= 0:
 		return use + ("　重讀石碑" if Run.echoes.has(memory) else "　拾回記憶")
 	if Run.weapon < 0:
 		if site == 0:
 			return use + "　拾起赤燼水晶"
-		return ("左搖桿" if GameInput.pad else "WASD／方向鍵") + "　移動"
+		return GameInput.glyph("move") + "　移動"
 	if site >= 0:
 		if site == 0 and not Run.can_challenge(site):
-			return "三座遺跡　%d／3　　" % Run.defeated.size() + ("Back" if GameInput.pad else "M") + " 查看地圖"
+			return "三座遺跡　%d／3　　" % Run.defeated.size() + GameInput.glyph("atlas") + " 查看地圖"
 		if Run.defeated.has(site):
-			return use + " 再戰" + Crystals.TITLES[site] + "　　 " + ("Start" if GameInput.pad else "R") + " 無傷試煉"
+			return use + " 再戰" + Crystals.TITLES[site] + "　　 " + GameInput.glyph("restart") + " 無傷試煉"
 		return use + "　喚醒　" + Crystals.TITLES[site]
 	return ""
