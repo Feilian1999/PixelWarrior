@@ -1,5 +1,9 @@
 # PixelWarrior — 遺失的色彩
 
+![PixelWarrior 封面](assets/promo/cover.png)
+
+[線上試玩](https://feilian1999.github.io/PixelWarrior/)
+
 在失色之谷醒來的旅人身上沒有水晶。樹下留著一點赤燼，遠處的三座遺跡裡各有一隻沉睡的巨像。找回三種顏色後，回到古樹完成最後一戰。
 
 以 Godot 4.8、GDScript 和 GL Compatibility 製作的俯視角動作遊戲。原生畫面 480×270，整數縮放，支援單執行緒 Web 匯出。

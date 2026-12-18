@@ -19,6 +19,7 @@ Instructions for AI coding agents (Codex, Claude Code, …) working in this repo
     --canvas WxH --bg ff00ff --out art/processed/X.png --index-out assets/.../X_index.png
   ```
   It must print `OK`. The game only uses `*_index.png` + `shaders/palette_swap.gdshader`.
+- Exception: promotional art (`art/promo/`, `assets/promo/cover.png`, used for the boot splash and README) is not a game sprite and is exempt from the palette rules.
 - Original designs only: no characters, art or names from existing games.
 
 ## Code
