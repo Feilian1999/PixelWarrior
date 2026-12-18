@@ -1,6 +1,6 @@
 extends "res://tests/slice_test.gd"
-## All six permutations, no optional ward. Follow the same navigable chart
-## the player sees and keep the starter sword through the outer duels.
+## All six permutations with the starter sword, without the optional ward.
+## Only this test harness has access to the automated walking graph.
 
 const ORDERS := [[1,2,3], [1,3,2], [2,1,3], [2,3,1], [3,1,2], [3,2,1]]
 
@@ -47,7 +47,7 @@ func _follow_chart(hue: int) -> void:
 	for i in 850:
 		if hero.position.distance_to(to) < 56:
 			break
-		var path := world.trail.route(hero.position, to)
+		var path := walk_graph.route(hero.position, to)
 		if path.size() < 2:
 			break
 		_axis(hero.position.direction_to(path[mini(4, path.size()-1)]))
@@ -72,7 +72,7 @@ func _tide_sword() -> void:
 		await _go(o + Vector2(-41, 2))
 		await _phase(&"surge")
 		await _reflect()
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _strike_core()
 
 
@@ -91,7 +91,7 @@ func _petals() -> void:
 		_axis(Vector2.ZERO)
 		await _wait(15)
 		_check(moth.broken == i+1, "blade sounds one note")
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _strike_core()
 
 
@@ -110,7 +110,7 @@ func _duel_sword() -> void:
 		await _tap("attack")
 		_axis(Vector2.ZERO)
 		await _phase(&"rebound")
-		await _wait(25)
+		await _phase(Titan.FRACTURE if i == 2 else &"recover")
 		_check(king.broken == i + 1, "return blade with an ordinary cut")
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _strike_core()

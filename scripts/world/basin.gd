@@ -1,14 +1,15 @@
 class_name Basin
 ## Pixel coordinates shared by landmarks, interactive sites and map pins.
 ## Synchronized with the native atlas by tools/basin.py.
-const SITES := [Vector2(960, 734), Vector2(348, 540), Vector2(1664, 920), Vector2(1150, 225)]
-const SPAWN := Vector2(960, 804)
-const SEED := Vector2(960, 734)
-const MEMORIES := [Vector2(555, 966), Vector2(1540, 325), Vector2(1040, 1174)]
+const MAP_SCALE := 12.0
+const SITES := [Vector2(1440, 1101), Vector2(522, 810), Vector2(2496, 1380), Vector2(1725, 338)]
+const SPAWN := Vector2(1440, 1171)
+const SEED := Vector2(1440, 1101)
+const MEMORIES := [Vector2(832, 1449), Vector2(2310, 488), Vector2(1560, 1761)]
 const PINS := SITES + MEMORIES
 const SPRINGS := [
-	Vector2(526, 805), Vector2(530, 895), Vector2(1396, 306),
-	Vector2(1468, 319), Vector2(1333, 1060), Vector2(1267, 1123),
+	Vector2(789, 1208), Vector2(795, 1342), Vector2(2094, 459),
+	Vector2(2202, 478), Vector2(2000, 1590), Vector2(1900, 1684),
 ]
 const REMNANTS := [
 	"鐘聲沉入山谷，困住了日光。",
@@ -28,13 +29,13 @@ static func closest(point: Vector2, sites: Array, radius: float) -> int:
 
 
 static func region(point: Vector2) -> String:
-	var site := closest(point, SITES, 217)
+	var site := closest(point, SITES, 330)
 	if site >= 0:
 		return Crystals.PLACES[site]
-	if point.y > 935:
+	if point.y > 1402:
 		return "落星岸"
-	if point.x > 1320:
+	if point.x > 1980:
 		return "流雲棧道"
-	if point.y < 440:
+	if point.y < 660:
 		return "逐風嶺"
 	return "舊日迴廊"

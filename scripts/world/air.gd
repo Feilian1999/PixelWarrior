@@ -21,8 +21,8 @@ func _draw() -> void:
 	var center := cam.get_screen_center_position()
 	var view := Rect2(center - Vector2(310, 215), Vector2(620, 430))
 	for f in FALLS:
-		if view.has_point(f):
-			_waterfall(f)
+		if view.has_point(f * 1.5):
+			_waterfall((f * 1.5).round())
 	for i in 36:
 		var p := Vector2(i * 127 + sin(time + i) * 7, i * 37 - time * (4 + i % 8))
 		p = center + (p - center + Vector2(256, 150)).posmodv(Vector2(512, 300)) - Vector2(256, 150)
@@ -46,11 +46,15 @@ func _draw() -> void:
 		var p: Vector2 = Basin.SPRINGS[i]
 		if not view.has_point(p):
 			continue
-		var dir := p.direction_to(Basin.SPRINGS[i ^ 1])
-		for j in 3:
-			var at := (p + dir * (fmod(_wind, 8.0) - 8 + j * 7)).round()
-			draw_polyline(PackedVector2Array([at - dir*4 + dir.orthogonal()*5, at,
-					at - dir*4 - dir.orthogonal()*5]), PaletteLib.JADE, 2)
+		# A column of airborne petals over the lift. Both shores look alike.
+		for j in 14:
+			var t := fposmod(time * 0.75 + j * 0.31, 1.0)
+			var spin := t * TAU + 2.0 * j
+			var at := (p + Vector2(cos(spin) * (8 + 9 * t), sin(spin) * 5 - t * 27)).round()
+			var col := PaletteLib.JADE if t < 0.76 else PaletteLib.DUSK
+			draw_rect(Rect2(at, Vector2(2 + roundf(cos(spin) * 1.5), 1)), col)
+			if j % 3 == 1:
+				draw_rect(Rect2(at + Vector2(0,-1), Vector2(1, 1)), PaletteLib.WHITE)
 	for i in Basin.MEMORIES.size():
 		var pos: Vector2 = Basin.MEMORIES[i]
 		if view.has_point(pos):
@@ -97,9 +101,9 @@ func _altar(o: Vector2, i: int) -> void:
 
 
 func _bloom(o: Vector2, i: int) -> void:
-	for j in 52:
-		var a := j * TAU / 52
-		var p := (Vector2(cos(a), sin(a)) * Vector2(191, 101) + o).round()
+	for j in 78:
+		var a := j * TAU / 78
+		var p := (Vector2(cos(a), sin(a)) * Vector2(280, 146) + o).round()
 		draw_rect(Rect2(p, Vector2(4, 1)), PaletteLib.tint(i))
 		for k in 4:
 			var pos := (p + Vector2(cos(j*k+3.0)*10, sin(j+k*5.0)*6)).round()
@@ -109,7 +113,7 @@ func _bloom(o: Vector2, i: int) -> void:
 				draw_rect(Rect2(pos - Vector2(1, 3), Vector2(2, 1)), PaletteLib.WHITE)
 	if i == Crystals.Hue.TIDE:
 		for j in 35:
-			var p := Vector2(fposmod(j * 41 + _wind, 247) - 125, j * 13 % 130 - 65)
+			var p := Vector2(fposmod(j * 41 + _wind, 397) - 199, j * 13 % 202 - 101)
 			draw_rect(Rect2(o + p.round(), Vector2(3 + j % 7, 1)), PaletteLib.JADE)
 
 

@@ -1,6 +1,7 @@
 extends Node
 ## Play the pilgrimage using normal inputs, chart travel and the default health.
 ## No teleporting actors, granting inventory, changing health or skipping phases.
+var walk_graph := preload("res://tests/walk_graph.gd").new()
 var hero: Player
 var world: Room
 var hud: Hud
@@ -8,6 +9,7 @@ var shots := ""
 var failures := 0
 var count := 0
 var elapsed := 0
+var _captured := {}
 
 
 func _ready() -> void:
@@ -21,15 +23,57 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() and DisplayServer.get_name() != "headless":
 		shots = args[0]
+		# Keep captures from other suites separate from the main walkthrough.
+		var suite := scene_file_path.get_file().get_basename()
+		if suite != "slice_test":
+			shots = shots.path_join(suite)
 		DirAccess.make_dir_recursive_absolute(shots)
 	_run()
 
 
 func _physics_process(_delta: float) -> void:
 	elapsed += 1
+	if not shots.is_empty() and is_instance_valid(world) and world.boss and hero.hp > 0:
+		_capture_motion()
 	if elapsed > 12000:
 		push_error("Timed out before completion")
 		get_tree().quit(1)
+
+
+func _capture_motion() -> void:
+	var boss = world.boss
+	var name := ""
+	match boss.phase:
+		Titan.INTRO:
+			if boss.hue == 1 and boss.progress() > 0.88:
+				name = "05_awakening"
+		&"rest":
+			if boss.hue == 1 and boss.time < 0.1:
+				name = "05_impact"
+		&"rush":
+			if boss.broken > 0 and boss.progress() > 0.47:
+				name = "05_charge"
+		&"splash":
+			if boss.broken > 0 and boss.progress() > 0.4:
+				name = "09_spout"
+		&"play":
+			if boss.broken > 0 and boss.volley_time > 1.38:
+				name = "12_silk"
+		&"trace":
+			if boss.broken > 0 and boss.progress() > 0.85:
+				name = "14_coals"
+		&"burn":
+			if boss.progress() > 0.14:
+				name = "14_fire"
+		&"throw":
+			if boss.broken > 0 and boss.time >= 0.10:
+				name = "15_blades"
+		Titan.FRACTURE:
+			if boss.progress() > 0.64:
+				name = ["16_orbit", "05_recoil", "09_tide", "12_pollen"][boss.hue]
+	if not name.is_empty() and not _captured.has(name):
+		_captured[name] = true
+		_shot(name)
 
 
 func _run() -> void:
@@ -40,6 +84,7 @@ func _run() -> void:
 	hero = main.player
 	world = main.room
 	hud = main.hud
+	_check_stairs()
 	_check(Run.weapon == -1 and Run.step == -1 and Run.crystals.is_empty(), "faded start / two empty sockets")
 	_check(world.active < 0 and get_tree().get_nodes_in_group("enemies").is_empty(), "no waves at spawn")
 	await _tap("attack")
@@ -56,11 +101,16 @@ func _run() -> void:
 	_check(world.active < 0, "the crown stays asleep until the three returns")
 	await _tap("atlas")
 	for i in range(1, Basin.PINS.size()):
-		var path := world.trail.route(hero.position, Basin.PINS[i])
+		var path := walk_graph.route(hero.position, Basin.PINS[i])
 		_check(not path.is_empty() and path[-1].distance_to(Basin.PINS[i]) < 12, "route reaches pin %d" % i)
+	_check(hud.marked == 0, "chart opens on the nearest location")
+	await _tap("move_right")
 	await _shot("03_valley")
 	await _tap("attack")
-	_check(world.waypoint == 1, "mark golden grounds on chart")
+	_check(hud.page == Hud.Page.MAP, "chart has no tracking action")
+	await _tap("interact")
+	_check(hud.page == Hud.Page.MAP and hero.position.distance_to(Basin.SEED) < 20, "uncleared sites cannot be recalled")
+	await _tap("atlas")
 	for phase in 3:
 		await _tap("attack")
 		_check(int(hero.strike) == phase, "sword combo %d" % (phase + 1))
@@ -71,9 +121,9 @@ func _run() -> void:
 	await _wait(6)
 	_check(hero.strike == Player.Strike.CHARGE, "hold and release charged strike")
 	await _wait(25)
-	await _route([Vector2(805, 706), Vector2(730, 677), Vector2(650, 597)])
+	await _route([Vector2(1208, 1059), Vector2(1095, 1016), Vector2(975, 896)])
 	await _shot("04_cliffs")
-	await _route([Vector2(546, 592), Vector2(400, 570), Vector2(348, 596)])
+	await _route([Vector2(819, 888), Vector2(600, 855), Vector2(522, 864)])
 	_check(world.active < 0 and world.site == 1, "west route reaches a dormant titan")
 	await _tap("interact")
 	_check(world.active == 1, "interact to awaken the chimer")
@@ -112,9 +162,45 @@ func _run() -> void:
 	get_tree().quit(failures)
 
 
+func _check_stairs() -> void:
+	# Probe the real player shape without moving the actor. Each flight must
+	# have a clear landing at both ends and a solid curb on either side.
+	for flight in [Vector3i(616, 546, 76), Vector3i(872, 636, 60), Vector3i(1236, 720, 84),
+			Vector3i(2082, 568, 76), Vector3i(1363, 1592, 56), Vector3i(2018, 1524, 64)]:
+		var center := Vector2(flight.x, flight.y)
+		var half_width: float = flight.z * 0.5
+		for direction: Vector2 in [Vector2.UP, Vector2.DOWN]:
+			var clear := true
+			for lane: float in [7.0 - half_width, 0.0, half_width - 7.0]:
+				var start := center - direction * 30 + Vector2(lane, 0)
+				if hero.test_move(Transform2D(0, start), direction * 60):
+					clear = false
+			_check(clear, "cross stairs at %s toward %s" % [center, direction])
+		for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT]:
+			var hit := KinematicCollision2D.new()
+			var blocked := hero.test_move(Transform2D(0, center), side * (half_width + 4), hit)
+			_check(blocked and absf(hit.get_travel().length() + 4 - half_width) < 2,
+				"side wall at %s toward %s" % [center, side])
+		var area := Rect2i(int(center.x - half_width), int(center.y) - 30, flight.z, 60)
+		_check(_clear_of_props(area), "stairs and landings visible at %s" % center)
+
+
+func _clear_of_props(area: Rect2i) -> bool:
+	for prop in world.terrain.get_children():
+		if not prop is Sprite2D or prop.texture != Terraces.GROVE:
+			continue
+		var local := Rect2i(area.position - Vector2i(prop.position), area.size)
+		var overlap := local.intersection(Rect2i(prop.get_rect()))
+		for y in range(overlap.position.y, overlap.end.y):
+			for x in range(overlap.position.x, overlap.end.x):
+				if prop.is_pixel_opaque(Vector2(x, y)):
+					return false
+	return true
+
+
 func _gold() -> void:
 	var o: Vector2 = Basin.SITES[1]
-	await _go(o + Vector2(-115, 7))
+	await _go(o + world.boss.bells[0])
 	await _phase(&"aim")
 	await _shot("05a_gold")
 	await _tap("socket")
@@ -131,36 +217,79 @@ func _gold() -> void:
 	await _wait(24)
 	_axis(Vector2.RIGHT)
 	await _tap("dash")
-	await _go(o + Vector2(109, 8))
+	await _go(o + world.boss.bells[1])
 	await _phase(&"lock")
 	await _shot("05b_aim")
 	_axis(Vector2.UP)
 	await _tap("dash")
 	_axis(Vector2.ZERO)
-	await _phase(Titan.OPEN)
-	await _shot("05c_open")
+	await _phase(Titan.FRACTURE)
+	await _shot("05c_skid")
 	_check(world.boss.broken == 2, "second bell opens core")
 	await _strike_core()
 
 
 func _strike_core() -> void:
-	var spot := world.boss.position + world.boss.core + Vector2(0, 9)
-	await _go(spot, 22)
-	_axis(hero.position.direction_to(spot))
-	await _tap("attack")
+	# Follow the moving heart using ordinary directional input. Make one dash
+	# through the returning tide or the sword orbit. Get behind the bronze shell.
+	var boss = world.boss
+	var dashed := false
+	var swung := false
+	var captured := false
+	for i in 300:
+		if boss.phase == Titan.FALL or hero.hp == 0:
+			break
+		if not boss.heart_active() or boss.phase == Titan.SEAL:
+			_fail("missed heart %d at %s, hero %s HP %d" % [world.active, boss.core, boss.feet(), hero.hp])
+			return
+		var spot: Vector2 = boss.position + boss.core + Vector2(0, 9)
+		var to := spot - hero.position
+		var dest := spot
+		if world.active == 1:
+			var front := signf(boss.body.x - boss.core.x)
+			dest.x -= front * 31
+			if (hero.position.x - spot.x) * front > -12:
+				dest.y += -34 if to.y > 0 else 34
+		var dir := hero.position.direction_to(dest)
+		_axis(dir if hero.position.distance_to(dest) > 6 else Vector2.ZERO)
+		if boss.phase == Titan.OPEN and not captured:
+			captured = true
+			await _shot(["16_core", "05d_heart", "09b_manta", "12b_hearts"][world.active])
+		if not dashed and hero.dash_cd <= 0:
+			var rush: bool = world.active == 0 and to.length() < 98 and boss.progress() > 0.39
+			if world.active == 2 and boss.feet().dot(boss.axis) - boss.crest < 41:
+				rush = true
+				_axis(-boss.axis)
+			if rush:
+				dashed = true
+				await _tap("dash")
+				continue
+		if boss.phase == Titan.OPEN and hero.state == Player.State.MOVE and to.length() < 36:
+			if world.active != 1 or to.x * signf(boss.body.x - boss.core.x) > 16:
+				_axis(to.normalized())
+				await _tap("attack")
+				_axis(Vector2.ZERO)
+				swung = true
+				break
+		await get_tree().physics_frame
 	_axis(Vector2.ZERO)
+	_check(swung and hero.hp > 0, "reach moving heart %d" % world.active)
 	await _phase(Titan.FALL)
-	await _wait(68)
+	for i in 130:
+		if world.active < 0:
+			break
+		await get_tree().physics_frame
+	await _wait(9)
 	_check(world.active == -1 and hero.hp == Player.MAX_HP, "clean victory and reset")
 
 
 func _memories() -> void:
-	await _route([Vector2(277, 618), Vector2(288, 702), Vector2(386, 766), Vector2(465, 754), Vector2(526, 805)])
+	await _route([Vector2(416, 927), Vector2(432, 1053), Vector2(579, 1149), Vector2(698, 1131), Vector2(789, 1208)])
 	_axis(Vector2.DOWN)
 	await _wait(26)
 	_axis(Vector2.ZERO)
-	_check(hero.position.y < 834, "cliff lip blocks walking across ravine")
-	await _go(Vector2(526, 805))
+	_check(hero.position.y < 1251, "cliff lip blocks walking across ravine")
+	await _go(Vector2(789, 1208))
 	await _tap("dash")
 	_check(hero.state == Player.State.VAULT, "dash on a wind glyph launches a vault")
 	await _wait(12)
@@ -172,15 +301,15 @@ func _memories() -> void:
 	await _tap("interact")
 	_check(Run.echoes.size() == 1, "no duplicate memories")
 	await _travel(0)
-	await _route([Vector2(953, 898), Vector2(890, 961), Vector2(903, 1057),
-			Vector2(990, 1126), Basin.MEMORIES[2]])
+	await _route([Vector2(1430, 1347), Vector2(1335, 1442), Vector2(1355, 1586),
+			Vector2(1485, 1689), Basin.MEMORIES[2]])
 	await _tap("interact")
 	_check(Run.echoes.has(2), "southern detour")
-	await _route([Vector2(1156, 1152), Vector2(1267, 1123)])
+	await _route([Vector2(1734, 1728), Vector2(1901, 1685)])
 	await _tap("dash")
 	await _wait(41)
-	await _go(Vector2(1340, 1012))
-	await _route([Vector2(1391, 921), Vector2(1480, 874), Vector2(1612, 906)])
+	await _go(Vector2(2010, 1518))
+	await _route([Vector2(2087, 1382), Vector2(2220, 1311), Vector2(2445, 1363)])
 
 
 func _travel(id: int) -> void:
@@ -218,9 +347,8 @@ func _lake() -> void:
 	await _go(o + Vector2(13, -20))
 	await _phase(&"surge")
 	await _reflect()
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	_check(world.boss.broken == 2, "vertical crest reflected")
-	await _shot("09b_manta")
 	await _strike_core()
 	_check(Run.crystals.has(2) and Run.world_restore == 0.5, "two victories restore half the valley")
 	await _tap("socket")
@@ -251,17 +379,17 @@ func _reflect() -> void:
 
 
 func _garden() -> void:
-	await _route([Vector2(1725, 842), Vector2(1731, 749), Vector2(1700, 638),
-			Vector2(1576, 536), Vector2(1430, 488), Vector2(1391, 384), Vector2(1396, 306)])
+	await _route([Vector2(2588, 1263), Vector2(2597, 1124), Vector2(2550, 957),
+			Vector2(2364, 804), Vector2(2145, 732), Vector2(2087, 576), Vector2(2094, 459)])
 	await _tap("dash")
 	await _wait(41)
 	await _go(Basin.MEMORIES[1])
 	await _tap("interact")
 	_check(Run.echoes.size() == 3, "three memories grant a ward")
-	await _go(Vector2(1468, 319))
+	await _go(Vector2(2202, 479))
 	await _tap("interact")
 	await _wait(41)
-	await _route([Vector2(1367, 258), Vector2(1307, 238), Vector2(1198, 256)])
+	await _route([Vector2(2051, 387), Vector2(1961, 357), Vector2(1770, 365)])
 	await _tap("interact")
 	_check(world.active == 3 and hero.shield, "eastern ridge reaches the dream garden with ward")
 	await _phase(&"display")
@@ -291,7 +419,7 @@ func _garden() -> void:
 		_check(moth.broken == i+1, "tide disc plays note %d once" % (i+1))
 		if i == 1:
 			await _shot("12_beams")
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _wait(12)
 	await _strike_core()
 	_check(Run.can_challenge(0) and Run.crystals.size() == 4, "crown awakens")
@@ -340,10 +468,10 @@ func _king() -> void:
 			await _shot("15_sword")
 		await _tap("attack")
 		await _phase(&"rebound")
-		await _wait(25)
+		await _phase(Titan.FRACTURE if i == 2 else &"recover")
 		_check(king.broken == i + 1, "return white blade %d" % (i+1))
-	await _phase(Titan.OPEN)
-	await _shot("16_core")
+	await _phase(Titan.FRACTURE)
+	await _shot("16_fracture")
 	await _strike_core()
 
 

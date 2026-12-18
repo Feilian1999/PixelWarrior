@@ -12,9 +12,27 @@ import numpy as np
 from PIL import Image, ImageDraw
 from art_grid import palette, publish
 
-W,H = 2048,1408
+# Locations are composed at 8 units per chart pixel. Increase the distance
+# between them, keeping the art at 1:1 and the chart at 256 x 176.
+SCALE = 1.5
+MAP_SCALE = 12
+W, H = 256 * MAP_SCALE, 176 * MAP_SCALE
+
+
+def world(x, y):
+    return round(x * SCALE), round(y * SCALE)
+
+
+
+# The north ridge has four approaches. Both roads to the southern shore
+# descend below the valley. Use native pixels (center x/y, clear width).
+STAIRS = [
+    (616, 546, 76), (872, 636, 60), (1236, 720, 84), (2082, 568, 76),
+    (1363, 1592, 56), (2018, 1524, 64),
+]
+TREADS, PITCH, LANDING = 8, 5, 10
 SITES = [(960,734),(348,540),(1664,920),(1150,225)]
-# Extra shrines are off the main paths. The two broken spans can be vaulted.
+# Extra shrines are off the main paths. Broken spans can be vaulted.
 MEMORIES = [(555,966),(1540,325),(1040,1174)]
 SPRINGS = [((526,805),(530,895)), ((1396,306),(1468,319)), ((1333,1060),(1267,1123))]
 # Control points are the center of the road, not a corridor grid.
@@ -28,6 +46,11 @@ ROADS = [
     (54,[(999,840),(954,893),(888,963),(903,1057),(988,1126),(1040,1174)]),
     (55,[(1084,1168),(1164,1155),(1267,1123)]),
     (63,[(1333,1060),(1346,1010),(1380,967),(1398,900)]),
+    # Inland forks: a narrow upper causeway, the broken aqueduct, and a
+    # meandering branch that joins the old road on the east shore.
+    (48,[(557,592),(601,484),(568,383),(607,277)]),
+    (53,[(1094,723),(1198,607),(1264,583),(1355,625),(1466,609),(1532,526)]),
+    (40,[(608,484),(700,505),(783,543)]),
 ]
 # Small side paths, lagoons and ruins. Widths are intentionally nonuniform.
 ISLANDS = [
@@ -38,6 +61,12 @@ ISLANDS = [
     (389,760,86,52),(555,966,104,84),(933,971,81,84),(1051,1167,129,62),
     (1143,1138,65,38),(1340,1030,47,42),(1055,832,131,67),(925,865,97,52),
 ]
+ISLANDS += [(581,406,61,60),(692,501,61,41),(1197,613,72,65),(1417,626,84,45)]
+SITES = [world(*p) for p in SITES]
+MEMORIES = [world(*p) for p in MEMORIES]
+SPRINGS = [(world(*a),world(*b)) for a,b in SPRINGS]
+ISLANDS = [(*world(x,y),*world(a,b)) for x,y,a,b in ISLANDS]
+ROADS = [(round(w * 1.32), [world(*p) for p in path]) for w,path in ROADS]
 R = random.Random(14319)
 rand = R.randint
 land = Image.new('1',(W,H),0)
@@ -72,7 +101,7 @@ def island(x,y,rx,ry,rough=0.06):
 
 
 for i,(x,y) in enumerate(SITES):
-    island(x,y,[248,237,250,222][i],[151,133,142,129][i],.076)
+    island(x,y,*world([248,237,250,222][i],[151,133,142,129][i]),.076)
 for x,y,u,v in ISLANDS:
     island(x,y,u,v,.13)
 for w,road in ROADS:
@@ -84,10 +113,10 @@ for a,b in SPRINGS:
         oval(ground,x,y,24,24,1)
 # Inlets cut into the paths to give each fork a distinct silhouette.
 for x,y,rx,ry in [(930,981,29,45),(749,418,25,28),(1659,592,34,20),(742,645,15,12)]:
-    oval(ground,x,y,rx,ry,0)
+    oval(ground,*world(x,y),*world(rx,ry),0)
 # Keep a generous clear surface around the playable encounter ellipse.
 for x,y in SITES:
-    oval(ground,x,y,208,112,1)
+    oval(ground,x,y,314,168,1)
 
 mask = np.array(land)
 COLORS = palette('basin')
@@ -111,21 +140,21 @@ def diamond(x,y,w,h,col):
 
 def background():
     # Pools of ink, shoals and long wind ripples.
-    for i in range(270):
+    for i in range(580):
         x,y = rand(0,W),rand(0,H)
         col=R.choice([1,7,2,6,6])
         for j in range(rand(7,25)):
             x+=rand(-21,21)
             y+=rand(-4,6)
             rect(col,x,y,rand(30,120),rand(3,13))
-    for i in range(7000):
+    for i in range(14500):
         x,y = rand(0,W),rand(0,H)
         col=R.choice([7,7,7,2,8])
         rect(col,x,y,rand(4,39),1)
         if i%5==0:
             rect(9,x+7,y-2,rand(1,6),1)
     # Distant flooded buildings with vertical reflections.
-    for _ in range(185):
+    for _ in range(380):
         x,y = rand(0,W),rand(0,H)
         w,h = rand(12,42),rand(15,92)
         rect(1,x,y,w,h)
@@ -146,7 +175,7 @@ def cliffs():
         image.paste(1 if dy<=64 else (7 if dy==80 else 8),(0,dy,W,H+dy),land)
     for x in range(0,W,3):
         for y in np.flatnonzero(south[:,x]).tolist():
-            h = (45 if y<750 else 28)+rand(6,21)+int(8*sin(x/17))
+            h = (45 if y<1125 else 28)+rand(6,21)+int(8*sin(x/17))
             w = rand(4,16)
             rect(1,x,y,w,h+7)
             rect(2,x+1,y,w-2,h)
@@ -168,7 +197,7 @@ def terrain():
     surface = Image.new('P',(W,H),3)
     surface.putpalette(image.getpalette())
     s=ImageDraw.Draw(surface)
-    for _ in range(6000):
+    for _ in range(12500):
         x,y=rand(0,W-1),rand(0,H-1)
         if not mask[y,x]:
             continue
@@ -207,9 +236,9 @@ def roads():
             nx,ny = sin(angle),-cos(angle)
             last=(x,y)
             if j%2==0:
-                for k in range(-1,2):
-                    u = round(x+nx*k*15+rand(-2,2))
-                    v = round(y+ny*k*12+rand(-2,2))
+                for k in range(-2,3):
+                    u = round(x+nx*k*min(15,w*.115)+rand(-2,2))
+                    v = round(y+ny*k*min(12,w*.115)+rand(-2,2))
                     if rand(0,10)<8 and mask[v,u]:
                         stone(u,v,rand(6,12),rand(3,5),R.choice([3,4,4,4,13]))
             for k in [-1,1]:
@@ -220,22 +249,89 @@ def roads():
                     if j%11==2:
                         diamond(u,v,4,3,2)
                         diamond(u,v,2,1,15)
-    # Curved stair flights.
-    for x,y,w,count,direction in [(863,418,52,8,3),(919,325,47,7,2),
-                                    (432,308,45,9,2),(1716,697,43,11,-1),
-                                    (1346,962,42,9,-1),(904,1038,38,7,1)]:
-        for j in range(count):
-            x-=direction
-            y+=6
-            if not mask[y,x-w//2] or not mask[y,x+w//2]:
-                continue
-            rect(2,x-w//2,y,w,6)
-            rect(4,x-w//2,y,w,4)
-            rect(5,x-w//2,y+3,w)
-            rect(3,x+rand(-15,14),y,4,3)
-            for side in (-1,1):
-                rect(2,x+w//2*side-2,y-1,4,6)
-                rect(5,x+w//2*side-2,y-3,4,2)
+
+
+def escarpment(edge, side, lip, base, walkable, rng):
+    """Carry the ledge from a stair cheek to this bank's shoreline."""
+    # Seat the ends two pixels into the coastal rim. Keep the collision face
+    # straight so moving along the wall never catches on individual rocks.
+    remaining = int(np.argmin(mask[lip, edge::side])) + 2
+    walkable[lip:base, edge:edge+side*remaining:side] = False
+    x = edge
+    while remaining:
+        # Project the same exposed basalt as on the outer cliffs. A broken
+        # cap and hanging moss soften the join with the natural shore.
+        width = rng.randint(5, 10)
+        if remaining - width < 4:
+            width = remaining
+        remaining -= width
+        left = min(x, x + side * (width - 1))
+        a = lip - rng.randint(0, 4)
+        rect(1, left, a, width, base-a)
+        rect(2, left+1, a+2, width-1, base-a-rng.randint(3, 6))
+        rect(rng.choice([3, 3, 12]), left+1, a+2, width//2, base-a-rng.randint(6, 12))
+        rect(4, left+1, a+2, 1, rng.randint(4, 9))
+        rect(4, left, a-2, width, 3)
+        rect(5, left, a, width-1)
+        rect(2, left, a+1, width)
+        if width >= 5 and rng.randrange(3) == 0:
+            rect(8, left+1, a-2, 3, rng.randint(6, 13))
+            rect(9, left+1, a-3, 2, 5)
+            rect(10, left+2, a-3, 2)
+        x += side * width
+
+
+def stairs(cx, cy, width, walkable):
+    top = cy - TREADS * PITCH // 2
+    foot = top + TREADS * PITCH
+    left, right = cx - width//2, cx + width//2
+    # Fail the build if a coastline change would truncate a tread, bury a
+    # landing or leave a side wall over open water.
+    if not (walkable[top-LANDING:foot+LANDING, left:right].all() and
+            walkable[top:foot, left-7:right+7].all()):
+        raise ValueError(f"Staircase at {(cx, cy)} needs a continuous approach")
+    # End both curbs flush with the cliff face. The last two steps fan out
+    # onto the lower path, leaving room to approach on a diagonal.
+    lip, base = top + PITCH, foot - 2 * PITCH
+    rng = random.Random(cx * H + cy)
+    for edge, side in [(left-1, -1), (right, 1)]:
+        escarpment(edge, side, lip, base, walkable, rng)
+
+    # Short aprons of fitted stone let the winding road turn on level ground.
+    for y in (top-LANDING, foot):
+        for u in range(left, right, 16):
+            size = min(16, right-u)
+            rect(3, u, y, size, LANDING)
+            rect(rng.choice([3, 4, 4, 13]), u+1, y+1, size-2, LANDING-2)
+            rect(4, u+1, y+1, size-3)
+        rect(4, left, y+LANDING-2, width, 2)
+    for i in range(TREADS):
+        y = top + i * PITCH
+        extra = max(0, i - (TREADS - 3)) * 3
+        rect(2, left-extra, y, width+2*extra, PITCH)
+        rect(4, left-extra, y, width+2*extra, 3)
+        rect(5, left-extra, y+2, width+2*extra)
+        joint = cx + rand(-15, 14)
+        rect(3, joint, y, 1, 3)
+        rect(5, joint+1, y, rng.randint(2, 5))
+        rect(3, left-extra, y, rng.randint(3, 8), 3)
+        shade = rng.randint(3, 7)
+        rect(3, right+extra-shade, y, shade, 3)
+    rect(2, left, foot, width, 2)
+
+    # Caps at the upper and lower ends of the retaining wall.
+    for x in (left-7, right):
+        rect(1, x, lip-2, 7, base-lip+4)
+        for y in range(lip-2, base-PITCH, PITCH*2):
+            rect(3, x+1, y, 5, PITCH*2-1)
+            rect(4, x+1, y, 4, PITCH*2-3)
+            rect(5, x+1, y, 1, PITCH*2-3)
+        for y in (lip, base):
+            rect(1, x-1, y-5, 9, 7)
+            rect(3, x, y-3, 7, 4)
+            rect(4, x-1, y-5, 9, 3)
+            rect(5, x-1, y-5, 9)
+            rect(14, x+1, y-4, 4)
 
 
 def oval_arc(x,y,a,b,col,lo=0,hi=tau,width=1):
@@ -249,27 +345,27 @@ def court(i,x,y):
     base = 7 if i==2 else 3
     trim = 8 if i==2 else 4
     if i==0:
-        oval(d,x,y,205,109,2)
-        oval(d,x,y,203,107,4)
-        oval(d,x,y,198,104,3)
+        oval(d,x,y,307,164,2)
+        oval(d,x,y,304,161,4)
+        oval(d,x,y,298,157,3)
     elif i==1:
         for margin, col in [(0,2),(3,13),(5,12),(9,4),(11,2),(14,3)]:
-            vs=[(x+u*(215-margin),y+v*(116-margin*.52))
+            vs=[(x+u*(318-margin),y+v*(171-margin*.52))
                 for u,v in [(-1,-.4),(-.45,-1),(.45,-1),(1,-.4),(1,.4),(.45,1),(-.45,1),(-1,.4)]]
             d.polygon(vs,col)
-        for k in range(-190,191,12):
-            rect(13,x+k,y+85-abs(k)//5,6,7)
-            rect(4,x+k+1,y+85-abs(k)//5,4,2)
+        for k in range(-280,281,12):
+            rect(13,x+k,y+134-abs(k)//5,6,7)
+            rect(4,x+k+1,y+134-abs(k)//5,4,2)
     elif i==2:
         for margin,col in [(0,2),(2,8),(4,9),(6,8),(10,7)]:
             vs=[]
             for j in range(150):
                 a=tau*j/150
                 b=8*sin(5*a)+7*sin(8*a)+4*sin(17*a)
-                vs.append((x+(217+b-margin)*cos(a),y+(121+b*.45-margin*.63)*sin(a)))
+                vs.append((x+(323+b-margin)*cos(a),y+(179+b*.45-margin*.63)*sin(a)))
             d.polygon(vs,col)
         for j in range(12):
-            u,v=x-174+j*30,y-84+abs(j-6)*3
+            u,v=x-248+j*45,y-125+abs(j-6)*5
             oval(d,u,v,5,2,9)
             for k in range(7):
                 rect(8,u+rand(-4,4),v+rand(1,26),rand(5,10))
@@ -277,68 +373,71 @@ def court(i,x,y):
         for margin,col in [(0,2),(2,5),(3,13),(7,12),(10,3)]:
             for side in [-1,1]:
                 for vertical in [-1,1]:
-                    oval(d,x+side*89,y+vertical*42,122-margin,76-margin//2,col)
-            oval(d,x,y,196-margin,105-margin//2,col)
-    for j in range(280):
+                    oval(d,x+side*134,y+vertical*63,182-margin,114-margin//2,col)
+            oval(d,x,y,293-margin,158-margin//2,col)
+    # The boundary is part of the stonework, following the play area.
+    for radius, col in [(1.03,2),(1.015,trim),(1,8 if i==2 else 4)]:
+        oval_arc(x,y,268*radius,139*radius,col)
+    for j in range(570):
         a=R.random()*tau
         u,v = cos(a),sin(a)
         q=sqrt(R.random())
-        bx,by=round(x+u*188*q),round(y+v*94*q)
+        bx,by=round(x+u*264*q),round(y+v*136*q)
         rect(trim,bx,by,rand(1,6))
         if j%6==0:
             rect(2,bx+4,by+1,3)
-    for j in range(48 if i in (0,1) else 0):
-        a=j*tau/48
+    for j in range(72 if i in (0,1) else 0):
+        a=j*tau/72
         u,v=cos(a),sin(a)
-        b=round(x+u*200),round(y+v*106)
-        line(2,(round(x+u*180),round(y+v*95)),b)
+        b=round(x+u*300),round(y+v*157)
+        line(2,(round(x+u*274),round(y+v*140)),b)
         if j%3==0:
             diamond(*b,5,3,2)
             diamond(*b,2,1,14)
         elif j%2==0:
-            oval_arc(x,y,195,102,5,a,a+.095)
+            oval_arc(x,y,292,152,5,a,a+.095)
     if i in (0,1):
-        oval_arc(x,y,189,99,2)
-        oval_arc(x,y,185,96,trim)
+        oval_arc(x,y,286,149,2)
+        oval_arc(x,y,278,144,trim)
     if i==0:
         for j in range(10):
             a=tau*j/10
             def point(angle,scale):
                 return (x+cos(angle)*scale,y+sin(angle)*scale*.62)
-            line(trim,(x,y),point(a-.21,69),point(a,132),point(a+.21,69),(x,y))
-        for rad,col in [(84,2),(81,4),(50,2),(46,4),(33,2),(29,5)]:
+            line(trim,(x,y),point(a-.21,99),point(a,193),point(a+.21,99),(x,y))
+        for rad,col in [(131,2),(125,4),(77,2),(71,4),(47,2),(44,5)]:
             oval_arc(x,y,rad,round(rad*.64),col)
     elif i==1:
         for j in range(32):
             a=j*tau/32
-            line(13,(round(x+cos(a)*102),round(y+sin(a)*56)),
-                 (round(x+cos(a)*122),round(y+sin(a)*66)),width=6)
-        oval_arc(x,y,102,56,2,width=2)
-        oval_arc(x,y,107,59,4,width=2)
+            line(13,(round(x+cos(a)*154),round(y+sin(a)*79)),
+                 (round(x+cos(a)*182),round(y+sin(a)*99)),width=6)
+        oval_arc(x,y,154,79,2,width=2)
+        oval_arc(x,y,159,85,4,width=2)
         for side in (-1,1):
             for k in range(3):
-                oval_arc(x+114*side,y+7,25+k*17,15+k*11,trim)
+                oval_arc(x+162*side,y+10,25+k*17,15+k*11,trim)
         for j in range(8):
             a = tau*j/8
-            b = round(x+cos(a)*145),round(y+sin(a)*76)
+            b = round(x+cos(a)*216),round(y+sin(a)*113)
             line(2,(x,y),b)
             diamond(*b,7,5,trim)
-        oval_arc(x,y,72,44,trim)
-        oval_arc(x,y,69,41,trim)
+        oval_arc(x,y,108,66,trim)
+        oval_arc(x,y,103,62,trim)
     elif i==2:
         for j in range(35):
-            a=rand(-72,72)
-            oval_arc(x+a,y+rand(-54,52),rand(17,48),rand(4,11),8,0.2,2.7)
+            a=rand(-165,165)
+            oval_arc(x+a,y+rand(-85,79),rand(17,48),rand(4,11),8,0.2,2.7)
         for j in range(3):
-            oval_arc(x,y,90+j*19,55+j*9,8)
+            oval_arc(x,y,115+j*31,66+j*15,8)
     else:
         for k in range(8):
             a=k*tau/8
             def lotus(b,r):
                 return (x+cos(b)*r,y+sin(b)*r*.56)
-            line(4,lotus(a,43),lotus(a+.26,90),lotus(a,157),lotus(a-.26,90),lotus(a,43))
-            diamond(*lotus(a,135),4,3,13)
-        for dx,dy in [(-108,-37),(108,-37),(89,58),(-89,58)]:
+            line(4,lotus(a,52),lotus(a+.26,132),lotus(a,227),lotus(a-.26,132),lotus(a,52))
+            diamond(*lotus(a,201),4,3,13)
+        for dx,dy in [(-156,-57),(156,-57),(132,83),(-132,83)]:
             for k in range(6):
                 oval_arc(x+dx+cos(k*tau/6)*13,y+dy+sin(k*tau/6)*9,11,7,trim)
             oval(d,x+dx,y+dy,14,9,2)
@@ -347,7 +446,7 @@ def court(i,x,y):
             oval_arc(x,y,38+j*7,24+j*5,trim)
     for j in range(9):
         a=R.random()*tau
-        bx,by=x+round(cos(a)*181),y+round(sin(a)*94)
+        bx,by=x+round(cos(a)*268),y+round(sin(a)*139)
         for k in range(rand(3,8)):
             q=(round(bx-cos(a)*6+rand(-4,4)),round(by-sin(a)*4+rand(-2,2)))
             line(2,(bx,by),q)
@@ -358,7 +457,7 @@ def foliage():
     edges = mask & (~np.roll(mask,-6,axis=0) | ~np.roll(mask,6,axis=0)
                   | ~np.roll(mask,7,axis=1) | ~np.roll(mask,-7,axis=1))
     ys,xs=np.nonzero(edges)
-    for j in range(2100):
+    for j in range(3450):
         i=R.randrange(len(xs))
         x,y = int(xs[i]),int(ys[i])
         if j%3:
@@ -384,13 +483,13 @@ def foliage():
         diamond(x,y,8,5,15)
 
 
-def contours():
+def contours(walkable):
     # Follow the coastline on pixel edges, then simplify it to short segments.
     # Inner loops are kept, so cutouts in the land stay impassable.
     border={}
     for dx,dy,ax,ay,bx,by in [(0,-1,0,0,1,0),(1,0,1,0,1,1),
                                (0,1,1,1,0,1),(-1,0,0,1,0,0)]:
-        ys,xs=np.nonzero(mask & ~np.roll(mask,(-dy,-dx),(0,1)))
+        ys,xs=np.nonzero(walkable & ~np.roll(walkable,(-dy,-dx),(0,1)))
         for x,y in zip(xs.tolist(),ys.tolist()):
             border.setdefault((x+ax,y+ay),[]).append((x+bx,y+by))
     def simplify(pts):
@@ -430,16 +529,30 @@ def main():
     cliffs()
     terrain()
     roads()
+    walkable = mask.copy()
+    for flight in STAIRS:
+        stairs(*flight, walkable)
     for i,(x,y) in enumerate(SITES):
         court(i,x,y)
     foliage()
-    contours()
-    # Index source is generated with the basin palette. Full bleed keeps the
-    # canvas aligned. Topology for the chart uses the same mask at 1:8 scale.
+    contours(walkable)
+    # The chart uses the same mask, with shadow and a raised coastline.
+    # Indices 0..2 are water, indices 3..15 are land.
     publish(image.convert('RGB'),'basin','basin','terrain')
-    chart=Image.new('RGB',(W//8,H//8),COLORS[1])
-    m = land.resize(chart.size,Image.Resampling.NEAREST)
-    chart.paste(COLORS[4],(0,0,*chart.size),m)
+    chart=Image.new('RGB',(W//MAP_SCALE,H//MAP_SCALE),COLORS[1])
+    m = np.array(Image.fromarray(walkable).resize(chart.size, Image.Resampling.NEAREST))
+    def layer(region, col):
+        chart.paste(COLORS[col], (0,0,*chart.size), Image.fromarray(region))
+    layer(np.roll(m, 4, axis=0), 0)
+    layer(np.roll(m, 2, axis=0), 2)
+    layer(m, 3)
+    layer(m & np.roll(m, 1, axis=0) & np.roll(m, 1, axis=1), 4)
+    layer(m & ~np.roll(m, 1, axis=0), 5)
+    layer(m & ~np.roll(m, -1, axis=0), 13)
+    for x,y in SITES:
+        yy,xx=np.indices(m.shape)
+        r=((xx-x/MAP_SCALE)/19)**2+((yy-y/MAP_SCALE)/10)**2
+        layer(m & (r<1.0) & (r>0.82), 3)
     publish(chart,'chart','basin','terrain')
 
 

@@ -1,5 +1,6 @@
 """Four original animated titans. Each drawing is authored on a 128px canvas.
 0..3 breathing/striding, 4 preparation, 5 strike, 6 exhausted, 7 effigy.
+8..11 optional gallop or mantle after the swords leave the hands.
 """
 from math import cos, sin, tau
 from art_grid import Sheet
@@ -8,6 +9,9 @@ from art_grid import Sheet
 def furnace(c, f):
     """A crowned raptor with a burning mantle, a sundial and paired blades."""
     p, l, g, r = c.poly, c.line, c.gem, c.rect
+    loose = f >= 8
+    if loose:
+        f -= 8
     rise = [0,2,4,2,-4,-2,7,5][f]
     fold = [10,5,0,4,2,0,17,24][f]
     c.place(0, rise)
@@ -39,19 +43,28 @@ def furnace(c, f):
         for i in range(4):
             p(2,(43+i*3,60),(45+i*3,67),(41+i*3,83),(38+i*3,82))
         # A pair of long, notched swords. In the guard pose the tips face up.
-        bx = 17 if f!=7 else 32
-        by = 68 if f!=4 else 51
-        d = -1 if f in (0,1,2,3,4) else 1
-        def b(u,v):
-            return bx+u,by+d*v
-        p(0,b(-2,-17),b(2,-17),b(2,-3),b(9,-3),b(3,5),b(4,26),b(0,38),b(-4,26),b(-3,6),b(-8,-3),b(-2,-3))
-        p(3,b(-3,3),b(4,1),b(3,24),b(0,35),b(-3,28))
-        p(14,b(0,1),b(3,3),b(2,26),b(0,34))
-        l(5,b(2,4),b(2,23),b(0,34))
-        l(9,b(-1,5),b(-1,25))
-        p(13,b(-8,-3),b(0,0),b(8,-3),b(0,6))
-        l(11,b(-7,-3),b(0,1),b(7,-3))
-        g(15,bx,by,2,3)
+        if loose:
+            # Empty gauntlets with torn red ribbons.
+            x = 25 + fold//2
+            p(1,(x-5,48),(x+4,52),(x+3,65),(x-5,70),(x-11,65))
+            p(7,(x-4,50),(x+3,53),(x-1,60),(x-7,60))
+            l(14,(x-10,63),(x-3,65),(x+2,62))
+            g(11,x-3,64,2,2)
+            l(9,(x-6,66),(x-12,77),(x-9+f,90),(x-15+f,95),width=2)
+        else:
+            bx = 17 if f!=7 else 32
+            by = 68 if f!=4 else 51
+            d = -1 if f in (0,1,2,3,4) else 1
+            def b(u,v):
+                return bx+u,by+d*v
+            p(0,b(-2,-17),b(2,-17),b(2,-3),b(9,-3),b(3,5),b(4,26),b(0,38),b(-4,26),b(-3,6),b(-8,-3),b(-2,-3))
+            p(3,b(-3,3),b(4,1),b(3,24),b(0,35),b(-3,28))
+            p(14,b(0,1),b(3,3),b(2,26),b(0,34))
+            l(5,b(2,4),b(2,23),b(0,34))
+            l(9,b(-1,5),b(-1,25))
+            p(13,b(-8,-3),b(0,0),b(8,-3),b(0,6))
+            l(11,b(-7,-3),b(0,1),b(7,-3))
+            g(15,bx,by,2,3)
         # Shoulder plates and chain.
         p(0,(62,42),(42,37),(31,29),(34,46),(44,57),(54,57),(61,66))
         p(8,(62,44),(47,39),(33,33),(37,45),(45,54),(54,55),(61,63))
@@ -91,8 +104,8 @@ def furnace(c, f):
 def chimer(c, f):
     """Hooves, ritual ropes and an immense spiral horn. Faces right."""
     p, l, g, r, o = c.poly, c.line, c.gem, c.rect, c.oval
-    sink = [0,-2,0,1,6,-1,9,9][f]
-    stride = [0,6,0,-6,5,10,0,0][f]
+    sink = [0,-2,0,1,6,-1,9,9,1,-4,-1,4][f]
+    stride = [0,6,0,-6,5,10,0,0,13,3,-13,-2][f]
     c.place(0,sink)
     # Tail and distant legs.
     l(2,(38,70),(23,59),(12,60),(8,47),(14,39),width=4)
@@ -103,6 +116,8 @@ def chimer(c, f):
         front = x in (26,71)
         toe = x+s
         y = 108-sink-(4 if s>0 else 0)
+        if f >= 8:
+            y -= [5,11,2,0][(f + int(front)*2) % 4]
         p(1,(x-11,66),(x+13,64),(x+10,84),(toe+4,93),(toe+9,y),(toe-10,y),(toe-10,95),(x-11,83))
         p(3 if front else 2,(x-10,69),(x+8,72),(x+6,83),(toe,93),(toe-6,94),(toe-9,86))
         if front:
@@ -137,7 +152,7 @@ def chimer(c, f):
         p(7,(x,45),(x-6,29+j),(x-3,16+j*2),(x+3,33),(x+4,24),(x+7,41))
         p(10,(x-3,20+j*2),(x,33),(x+5,39),(x,37))
     # Articulated mask drops before the charge.
-    c.place(0,sink+(9 if f in [4,6,7] else 0))
+    c.place(0,sink+(9 if f in [4,6,7] or f>=8 else 0))
     p(14,(90,61),(109,41),(115,23),(118,41),(109,56))
     p(1,(76,49),(89,35),(102,44),(114,66),(119,72),(114,83),(95,84),(75,69))
     p(3,(83,50),(98,39),(106,56),(112,68),(101,70),(91,63))
@@ -298,8 +313,9 @@ def moth(c,f):
 if __name__ == '__main__':
     for name, theme, draw in [('crown','ember',furnace),('chimer','bronze',chimer),
                               ('ray','tide',ray),('moth','dream',moth)]:
-        sheet = Sheet(name,theme,128,128,4,2)
-        for i in range(8):
+        rows = 3 if name in ('crown', 'chimer') else 2
+        sheet = Sheet(name,theme,128,128,4,rows)
+        for i in range(rows*4):
             draw(sheet.frame(i),i)
             sheet.finish()
         sheet.save('sprites/titans')

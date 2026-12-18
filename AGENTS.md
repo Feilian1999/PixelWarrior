@@ -30,12 +30,9 @@ Instructions for AI coding agents (Codex, Claude Code, …) working in this repo
 ## Verify before finishing
 
 ```
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import
-/Applications/Godot.app/Contents/MacOS/Godot --path . res://tests/slice_test.tscn -- /tmp/shots    # ALL CHECKS PASSED
-/Applications/Godot.app/Contents/MacOS/Godot --path . res://tests/trials_test.tscn -- /tmp/shots   # ALL TRIALS PASSED
-/Applications/Godot.app/Contents/MacOS/Godot --path . res://tests/routes_test.tscn -- /tmp/shots   # slow (~5+ min), all route orders
+sh tools/check.sh
 ```
-Exit code = number of failed checks.
+Imports the project, then runs the slice, trials, routes and hearts suites headless (routes takes several minutes). Exit code 0 means everything passed; on failure it prints the log to check.
 
 ## Do not
 

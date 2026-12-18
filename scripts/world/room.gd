@@ -18,8 +18,6 @@ var effects := Node2D.new()
 var boss: Titan
 var active := -1
 var trial := false
-var waypoint := -1
-var trail := Trail.new()
 var site := -1
 var spring := -1
 var memory := -1
@@ -41,8 +39,6 @@ func _physics_process(_delta: float) -> void:
 	site = Basin.closest(player.position, Basin.SITES, 48.0 if Run.weapon < 0 else 74.0)
 	spring = Basin.closest(player.position, Basin.SPRINGS, 23.0)
 	memory = Basin.closest(player.position, Basin.MEMORIES, 35.0)
-	if waypoint >= 0 and (waypoint == site or (memory >= 0 and waypoint == memory + 4)):
-		waypoint = -1
 	if player.state != Player.State.MOVE:
 		return
 	var use := Input.is_action_just_pressed("interact")
@@ -76,7 +72,6 @@ func _physics_process(_delta: float) -> void:
 		if Run.can_challenge(site):
 			challenge(site)
 		elif Run.weapon < 0:
-			waypoint = 0
 			notice.emit("尚未甦醒", "先回初始之地拾取赤燼")
 		else:
 			notice.emit("殘缺的王冠", "尋回日金、潮青與暮紫，再回到這裡")
@@ -104,12 +99,11 @@ func challenge(id: int, flawless := false) -> void:
 	move_child(boss, effects.get_index())
 	move_child(player, -1)
 	site = -1
-	waypoint = -1
 
 
 func _on_cast(cast: WeaponCast) -> void:
 	if boss and boss.phase != Titan.FALL:
-		cast.swept.connect(boss.receive_sweep)
+		cast.swept.connect(boss.receive_sweep.bind(cast.position - boss.position))
 
 
 func _on_felled() -> void:
@@ -161,8 +155,7 @@ func travel(id: int) -> void:
 	if active >= 0 or not Crystals.ALL.has(id) or (id != 0 and not Run.defeated.has(id)):
 		return
 	_clear_casts()
-	waypoint = -1
-	player.place(Basin.SITES[id] + Vector2(0, 75))
+	player.place(Basin.SITES[id] + Vector2(0, 58))
 	Fx.burst(effects, player.position, PaletteLib.tint(id))
 	Fx.sound(self, "lift")
 	notice.emit(Crystals.PLACES[id], "循著已復甦的光返回")
@@ -177,10 +170,10 @@ func prompt() -> String:
 	if Run.weapon < 0:
 		if site == 0:
 			return use + "　拾起赤燼水晶"
-		return ("左搖桿" if GameInput.pad else "WASD／方向鍵") + "　走向紅光，拾起第一枚水晶"
+		return ("左搖桿" if GameInput.pad else "WASD／方向鍵") + "　移動"
 	if site >= 0:
 		if site == 0 and not Run.can_challenge(site):
-			return "三座遺跡　%d／3　　" % Run.defeated.size() + ("Back" if GameInput.pad else "M") + " 查看路線"
+			return "三座遺跡　%d／3　　" % Run.defeated.size() + ("Back" if GameInput.pad else "M") + " 查看地圖"
 		if Run.defeated.has(site):
 			return use + " 再戰" + Crystals.TITLES[site] + "　　 " + ("Start" if GameInput.pad else "R") + " 無傷試煉"
 		return use + "　喚醒　" + Crystals.TITLES[site]

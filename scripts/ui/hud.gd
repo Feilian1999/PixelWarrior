@@ -72,8 +72,7 @@ func _victory(hue: int, first: bool, trial: bool) -> void:
 	elif first:
 		var info := "已裝入身法槽" if Run.crystals.size() == 2 else "可在雙晶介面更換"
 		if Run.can_challenge(0):
-			info = "三色已歸位　回初始之地喚醒焚冠王"
-			world.waypoint = 0
+			info = "三色已歸位　古樹下的王冠甦醒了"
 		show_notice("尋回" + Crystals.NAMES[hue], info)
 	else:
 		show_notice("試煉完成", Crystals.TITLES[hue] + "再次沉睡")
@@ -94,14 +93,7 @@ func open(next: Page) -> void:
 		focus = 0
 		cursor = maxi(Run.weapon, 0)
 	if page == Page.MAP:
-		marked = world.waypoint
-		if marked < 0:
-			marked = 0
-			if Run.weapon >= 0 and not Run.can_challenge(0):
-				for i in [1, 2, 3]:
-					if not Run.defeated.has(i):
-						marked = i
-						break
+		marked = Basin.closest(world.player.position, Basin.PINS, INF)
 	_canvas.queue_redraw()
 
 
@@ -197,15 +189,8 @@ func _map_input(delta: float) -> void:
 		marked = (marked + 1) % Basin.PINS.size()
 	elif Input.is_action_just_pressed("move_up") or Input.is_action_just_pressed("move_left"):
 		marked = posmod(marked - 1, Basin.PINS.size())
-	elif Input.is_action_just_pressed("attack"):
-		_track()
 	elif Input.is_action_just_pressed("interact"):
 		_travel()
-
-
-func _track() -> void:
-	world.waypoint = -1 if world.waypoint == marked else marked
-	open(Page.PLAY)
 
 
 func _travel() -> void:
@@ -284,9 +269,7 @@ func _input(event: InputEvent) -> void:
 			if _pin(i).distance_to(at) < 13:
 				marked = i
 				return
-		if Rect2(302, 160, 142, 24).has_point(at):
-			_track()
-		elif Rect2(302, 186, 142, 24).has_point(at):
+		if Rect2(302, 175, 142, 28).has_point(at):
 			_travel()
 	elif _age > 0.25:
 		if Rect2(92, 156, 146, 33).has_point(at):
@@ -389,7 +372,7 @@ func _play() -> void:
 	if hero.spare or hero.rewind > 0:
 		_canvas.draw_rect(Rect2(86, 12, 3, 3), PaletteLib.tint(Run.step))
 	if world.boss:
-		_duel(hero)
+		_duel()
 		return
 	_box(Rect2(358, 5, 117, 24), INK, EDGE)
 	_label(Basin.region(hero.position), 365, 21, WHITE)
@@ -401,43 +384,6 @@ func _play() -> void:
 		_center(_detail, 240, 256, JADE)
 	elif prompt != "":
 		_band(prompt, WHITE)
-	elif Run.weapon >= 0:
-		_center_hint()
-	var target := 0 if Run.weapon < 0 else world.waypoint
-	if target >= 0:
-		_guide(target)
-
-
-func _guide(target: int) -> void:
-	var hero := world.player.position
-	var goal: Vector2 = Basin.PINS[target]
-	if hero.distance_to(goal) < 55:
-		return
-	var path := world.trail.route(hero, goal)
-	var color := PaletteLib.tint(target) if target < 4 else JADE
-	var view := world.get_global_transform_with_canvas()
-	var end := view * hero
-	var prev := end
-	for i in path.size():
-		var pos := view * path[i]
-		if not Rect2(25, 48, 430, 169).has_point(pos) or i > 16:
-			break
-		if i > 2 and i % 2 == 0:
-			_canvas.draw_rect(Rect2(pos.round() - Vector2.ONE, Vector2(2, 2)), color)
-		prev = end
-		end = pos
-	if prev == end or hero.distance_to(goal) < 82:
-		return
-	var v := prev.direction_to(end)
-	var n := v.orthogonal()
-	_facet([end + v*9, end - v*4 + n*6, end - v*4 - n*6], INK)
-	_facet([end + v*6, end - v*2 + n*4, end - v*2 - n*4], color)
-
-
-func _center_hint() -> void:
-	if world.player.position.distance_to(Basin.SEED) < 183 and not Run.can_challenge(0):
-		var text := "← 日金　　　↖ 暮紫　　　潮青 ↘"
-		_band(text, PaletteLib.STONE_LIGHT)
 
 
 func _band(text: String, col: Color) -> void:
@@ -446,22 +392,13 @@ func _band(text: String, col: Color) -> void:
 	_center(text, 240, 259, col)
 
 
-func _duel(hero: Player) -> void:
+func _duel() -> void:
+	# Leave the arena unobstructed once the idol comes to life.
 	var enemy := world.boss
-	var col := enemy.pigment
-	_box(Rect2(166, 5, 148, 23), INK, EDGE)
-	_label(Crystals.TITLES[enemy.hue], 181, 21, col)
-	if world.trial:
-		_canvas.draw_rect(Rect2(166, 5, 148, 23), GOLD, false, 1)
-	for i in enemy.required:
-		_gem(Vector2(253 + i * 17, 16), enemy.hue if i < enemy.broken else -1, 8)
-	if hero.counter > 0:
-		_box(Rect2(350, 5, 125, 23), INK, EDGE)
-		_center(("X" if GameInput.pad else "J") + "　反擊", 413, 21, GOLD)
-	elif enemy.phase == Titan.OPEN:
-		_box(Rect2(350, 5, 125, 23), INK, EDGE)
-		_center(("X" if GameInput.pad else "J") + "　擊破核心", 413, 21)
-	_band(enemy.hint, WHITE if enemy.phase == Titan.OPEN else col)
+	if enemy.phase != Titan.INTRO:
+		return
+	_box(Rect2(173, 5, 134, 23), INK, GOLD if world.trial else EDGE)
+	_center(Crystals.TITLES[enemy.hue] + ("　無傷" if world.trial else ""), 240, 21, enemy.pigment)
 
 
 func _chip(i: int) -> Rect2:
@@ -491,7 +428,7 @@ func _sockets() -> void:
 			skill = Crystals.CUTS[hue] if i == 0 else Crystals.DODGES[hue]
 		_center(title, x, 122, col)
 		_center(skill, x, 138, WHITE if hue >= 0 else DIM)
-	_center("↔", 240, 98, GOLD)
+	_center("RB" if GameInput.pad else "Q", 240, 98, GOLD)
 	for i in 4:
 		var chip := _chip(i)
 		var owned := Run.crystals.has(i)
@@ -514,16 +451,12 @@ func _sockets() -> void:
 
 
 func _pin(i: int) -> Vector2:
-	return (CHART_AT + Basin.PINS[i] / 8.0).round()
+	return (CHART_AT + Basin.PINS[i] / Basin.MAP_SCALE).round()
 
 
 func _pins(ink: Node2D) -> void:
 	if page != Page.MAP:
 		return
-	var path := world.trail.route(world.player.position, Basin.PINS[marked])
-	for j in range(0, path.size(), 3):
-		var at := CHART_AT + path[j] / 8.0
-		ink.draw_rect(Rect2(at.round(), Vector2.ONE), WHITE)
 	for i in 4:
 		var p := _pin(i)
 		var col := PaletteLib.tint(i)
@@ -540,9 +473,7 @@ func _pins(ink: Node2D) -> void:
 		if i + 4 == marked:
 			ink.draw_arc(pos, 9, 0, TAU, 17, WHITE)
 		ink.draw_rect(Rect2(pos - Vector2(2, 2), Vector2(5, 5)), JADE if Run.echoes.has(i) else DIM)
-	for i in range(0, Basin.SPRINGS.size(), 2):
-		ink.draw_dashed_line(CHART_AT + Basin.SPRINGS[i]/8.0, CHART_AT + Basin.SPRINGS[i+1]/8.0, JADE, 1, 2)
-	var at := (CHART_AT + world.player.position / 8.0).round()
+	var at := (CHART_AT + world.player.position / Basin.MAP_SCALE).round()
 	ink.draw_circle(at, 3, WHITE)
 	ink.draw_arc(at, 4 + sin(_time*4), 0, TAU, 12, WHITE)
 
@@ -552,7 +483,7 @@ func _chart() -> void:
 	_center("討伐 %d／4　記憶 %d／3" % [Run.defeated.size(), Run.echoes.size()], 295, 34, JADE)
 	_box(Rect2(31, 44, 258, 178), INK, EDGE)
 	var status := "等待喚醒"
-	var clue: String
+	var lore: String
 	if marked < 4:
 		var col := PaletteLib.tint(marked)
 		_center(Crystals.PLACES[marked], 373, 69, col, 24)
@@ -562,23 +493,23 @@ func _chart() -> void:
 		elif Run.defeated.has(marked):
 			status = "已復色　可再戰"
 		elif not Run.can_challenge(marked):
-			status = "前往初始之地" if Run.weapon < 0 else "取回其餘三色"
-		clue = Crystals.CLUES[marked]
-		if marked == 0 and not Run.can_challenge(0):
-			clue = "初生的火種，藏在樹下。"
+			status = "沉睡中"
+		lore = Crystals.LORE[marked]
 	else:
 		_center("記憶石碑", 373, 69, JADE, 24)
 		_center(["西南離島", "東北離島", "南方海角"][marked-4], 373, 92)
 		status = "已拾回" if Run.echoes.has(marked-4) else "尚未拾回"
-		clue = "集齊三段記憶，每場可擋一次傷害"
+		lore = Basin.REMNANTS[marked-4] if Run.echoes.has(marked-4) else "風化的石頭，留著陌生的字跡。"
 	_center(status, 373, 110, GOLD if Run.flawless.has(marked) else DIM)
-	var lines := clue.replace("。", "").split("，")
+	var lines := lore.replace("。", "").split("，")
 	for i in lines.size():
 		_center(lines[i], 373, 132 + i*15, PaletteLib.tint(marked) if marked < 4 else JADE)
-	_box(Rect2(302, 160, 142, 24), INK, EDGE)
-	_center(("X" if GameInput.pad else "J") + ("　取消指引" if world.waypoint == marked else "　標記方向"), 373, 176)
-	_box(Rect2(302, 186, 142, 24), INK, EDGE)
-	_center(("Y" if GameInput.pad else "E") + "　傳送", 373, 202, JADE if marked == 0 or Run.defeated.has(marked) else DIM)
+	if marked < 4:
+		var available := marked == 0 or Run.defeated.has(marked)
+		_box(Rect2(302, 175, 142, 28), INK, JADE if available else EDGE)
+		_center(("Y" if GameInput.pad else "E") + "　傳送" if available else "尚未復色", 373, 194, JADE if available else DIM)
+	else:
+		_center("記憶　%d／3" % Run.echoes.size(), 373, 193, DIM)
 	var help := "方向 選擇　B 關閉　長按 Start 重新啟程" if GameInput.pad else "方向 選擇　M 關閉　長按 R 重新啟程"
 	_center(_tip if _tip_time > 0 else help, 240, 244)
 	if _reset > 0:
@@ -589,7 +520,7 @@ func _dialog() -> void:
 	_canvas.draw_rect(Rect2(0, 0, 480, 270), Color(0.05, 0.04, 0.09, 0.62))
 	_box(Rect2(74, 73, 332, 125), NIGHT, GOLD if page == Page.END else EDGE)
 	var title := "試煉中斷" if world.trial else "你褪色了"
-	var detail: String = Crystals.CLUES[world.active] if world.active >= 0 else ""
+	var detail: String = Crystals.TITLES[world.active] if world.active >= 0 else ""
 	var ok := "再次挑戰"
 	var cancel := "回到祭場"
 	if page == Page.END:

@@ -10,12 +10,13 @@ enum Strike { CUT, RETURN, HEAVY, RUSH, COUNTER, CHARGE }
 
 const SHEET := preload("res://assets/sprites/player/weaver_index.png")
 const MAX_HP := 3
-const SPEED := 119.0
+const SPEED := 144.0
 const ACCEL := 1340.0
 const DASH_TIME := 0.17
 const COOLDOWN := 0.64
 const CHARGE_TIME := 0.44
-const ARENA_RADIUS := Vector2(184, 94)
+const ARENA_RADIUS := Vector2(268, 139)
+const STRIKE_HEIGHT := Vector2(0, 9)
 
 var hp := MAX_HP
 var state := State.MOVE
@@ -163,7 +164,7 @@ func _physics_process(delta: float) -> void:
 		State.MOVE:
 			if input != Vector2.ZERO:
 				facing = _snap8(input)
-			velocity = velocity.move_toward(input * (SPEED if in_duel else 146.0), ACCEL * delta)
+			velocity = velocity.move_toward(input * (SPEED if in_duel else 174.0), ACCEL * delta)
 			if not _try_dash(input) and _attack_buffer > 0:
 				if counter > 0:
 					_start_attack(Strike.COUNTER)
@@ -244,7 +245,7 @@ func _attack(delta: float, input: Vector2) -> void:
 		_fired = true
 		var cast := WeaponCast.new(_pigment, facing, strike in [Strike.CHARGE, Strike.COUNTER],
 				strike == Strike.RETURN, strike == Strike.HEAVY)
-		cast.position = position + Vector2(0, -9)
+		cast.position = position - STRIKE_HEIGHT
 		get_parent().add_child(cast)
 		cast_created.emit(cast)
 		Fx.sound(self, "cut" if _pigment == Crystals.Hue.EMBER else "throw")
@@ -307,6 +308,19 @@ func _dash(delta: float) -> void:
 			invulnerable = maxf(invulnerable, 0.21)
 		Crystals.Hue.DREAM:
 			rewind = 1.0
+
+
+func separate_from(point: Vector2, distance: float, delta: float) -> void:
+	if not in_duel or state in [State.DASH, State.DEAD]:
+		return
+	var separation := position - STRIKE_HEIGHT - point
+	var gap := distance - separation.length()
+	if gap <= 0:
+		return
+	var normal := separation.normalized() if separation != Vector2.ZERO else -facing
+	# Ease back into contact after dashing through a shell. The exposed
+	# heart remains in reach of the starting sword even at full separation.
+	position += normal * minf(gap, 335.0 * delta)
 
 
 func danger(origin: Vector2) -> void:

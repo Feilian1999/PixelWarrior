@@ -26,6 +26,7 @@ const ENEMY_GLOW := Color("e358ce")
 const ENEMY_DARK := Color("6a2a4a")
 const STONE_LIGHT := Color("cfcde0")
 
+const SURF := Color("127990")
 const JADE := Color("67efda")
 const LILAC := Color("c89aff")
 const SOOT := Color("15162c")

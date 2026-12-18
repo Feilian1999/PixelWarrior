@@ -1,6 +1,6 @@
 class_name ShakeCamera
 extends Camera2D
-## Follow the traveller on the open paths and frame the entire dueling ground.
+## Keep the traveller in the safe part of the viewport and share focus with the action.
 
 var trauma := 0.0
 var room: Room
@@ -20,8 +20,9 @@ func snap() -> void:
 
 
 func _target() -> Vector2:
-	if room.active >= 0:
-		return Basin.SITES[room.active] - Vector2(0, 10)
+	if room.boss:
+		var duel := room.boss
+		return duel.position + duel.camera_focus()
 	var follow := room.player.position - Vector2(0, 24)
 	var d := room.player.position.distance_to(Basin.SEED)
 	var weight := smoothstep(66, 158, d)

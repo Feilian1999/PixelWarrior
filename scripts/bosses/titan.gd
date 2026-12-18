@@ -1,7 +1,7 @@
 class_name Titan
 extends Node2D
-## Origin is the middle of the clearing. Patterns, warnings and collision use
-## this same coordinate system. The only lethal target is an exposed core.
+## All encounter positions are relative to the site. The shell, moving heart,
+## weapon sweeps and impact art share these coordinates.
 signal felled
 
 const ART := [
@@ -11,11 +11,13 @@ const ART := [
 	preload("res://assets/sprites/titans/moth_index.png"),
 ]
 const INTRO := &"intro"
+const FRACTURE := &"fracture"
 const OPEN := &"open"
+const SEAL := &"seal"
 const FALL := &"fall"
-const DANGER := PaletteLib.ENEMY_GLOW
 const WHITE := PaletteLib.WHITE
 const INK := PaletteLib.INK
+const HEART_RADIUS := 7.0
 
 var hue: int
 var trial := false
@@ -24,7 +26,6 @@ var phase := INTRO
 var time := 0.0
 var duration := 1.25
 var clock := 0.0
-var hint := ""
 var body := Vector2(0, -22)
 var core := Vector2.ZERO
 var pigment: Color
@@ -32,8 +33,10 @@ var broken := 0
 var required := 2
 var pose := -1
 var sprite := Sprite2D.new()
-var surface := Node2D.new()
+var ground_art := RelicLayer.new()
+var front_art := RelicLayer.new()
 var material_swap: ShaderMaterial
+var _window := 0.0
 var _flash := 0.0
 var _spent := {}
 var _clang := 0.0
@@ -49,15 +52,16 @@ func _ready() -> void:
 	if trial:
 		configure_trial()
 	pigment = PaletteLib.tint(hue)
+	ground_art.configure(hue, draw_ground)
+	add_child(ground_art)
 	sprite.texture = ART[hue]
 	material_swap = PaletteLib.make(Crystals.PALETTES[hue], false, 0.0)
 	sprite.material = material_swap
 	set_frame(sprite, 7)
 	add_child(sprite)
-	add_child(surface)
-	surface.draw.connect(_foreground)
+	front_art.configure(hue, _foreground)
+	add_child(front_art)
 	sprite.position = body
-	hint = "無傷試煉　一次受擊即失敗" if trial else Crystals.CLUES[hue]
 	Fx.sound(self, "awaken")
 
 
@@ -65,15 +69,30 @@ func feet() -> Vector2:
 	return hero.position - position
 
 
+func attention() -> Vector2:
+	return core if heart_active() else body
+
+
+func camera_focus() -> Vector2:
+	var player := feet() - Vector2(0, 13)
+	var focus := player.lerp(attention(), 0.48)
+	var margin := Vector2(160, 79)
+	focus = focus.clamp(player - margin, player + margin)
+	return focus.clamp(Vector2(-117, -76), Vector2(117, 64))
+
+
+func heart_active() -> bool:
+	return phase in [FRACTURE, OPEN, SEAL]
+
+
 func progress() -> float:
 	return clampf(time / duration, 0.0, 1.0)
 
 
-func enter(state: StringName, length: float, cue: String, frame := -1) -> void:
+func enter(state: StringName, length: float, frame := -1) -> void:
 	phase = state
 	time = 0.0
 	duration = length
-	hint = cue
 	pose = frame
 
 
@@ -91,12 +110,24 @@ func _physics_process(delta: float) -> void:
 			pose = 7 if time < 0.40 else -1
 			if time >= duration:
 				begin_pattern()
-		OPEN:
+		FRACTURE, OPEN:
+			move_heart(delta)
+			var spread := smoothstep(0.66, 0.96, progress()) if phase == FRACTURE else 1.0
+			hero.separate_from(position + core, 30.0 * spread, delta)
+			if time >= duration:
+				if phase == FRACTURE:
+					enter(OPEN, _window, 6)
+					Fx.sound(self, "bloom")
+					Fx.burst(self, core, WHITE)
+				else:
+					enter(SEAL, 0.32, 6)
+					Fx.sound(self, "close")
+		SEAL:
 			if time >= duration:
 				recover()
 		FALL:
 			material_swap.set_shader_parameter("color_restore", 1.0 - progress())
-			sprite.position = body + Vector2(0, roundf(24 * progress() * progress()))
+			sprite.position = body.round() + Vector2(0, roundf(24 * progress() * progress()))
 			if time >= duration:
 				set_physics_process(false)
 				felled.emit()
@@ -105,9 +136,14 @@ func _physics_process(delta: float) -> void:
 			advance(delta)
 	if phase != FALL:
 		sprite.position = body.round() + Vector2(0, roundf(1.5 * sin(clock * 4.0)) if pose == -1 else 0.0)
-	set_frame(sprite, pose if pose >= 0 else int(clock * 6) % 4)
+	set_frame(sprite, animation_frame())
 	queue_redraw()
-	surface.queue_redraw()
+	front_art.queue_redraw()
+	ground_art.queue_redraw()
+
+
+func animation_frame() -> int:
+	return pose if pose >= 0 else int(clock * 6) % 4
 
 
 func configure_trial() -> void:
@@ -126,39 +162,65 @@ func recover() -> void:
 	begin_pattern()
 
 
-func expose(at: Vector2, seconds := 2.8) -> void:
+func fracture(at: Vector2, windup: float, window: float) -> void:
 	core = at
 	broken = required
-	_flash = 0.65
+	_window = window * (0.78 if trial else 1.0)
+	_flash = 0.48
 	Fx.sound(self, "gong")
-	Fx.shake(0.26)
+	Fx.shake(0.32)
 	Fx.burst(self, core, pigment)
-	enter(OPEN, seconds * (0.73 if trial else 1.0), "核心顯現　攻擊白色菱晶", 6)
+	enter(FRACTURE, windup, 6)
 
 
-func receive_sweep(a: Vector2, b: Vector2, radius: float, id: int) -> void:
+func move_heart(_delta: float) -> void:
+	pass
+
+
+func receive_sweep(a: Vector2, b: Vector2, radius: float, id: int, origin: Vector2) -> void:
 	if _spent.has(id) or not hero.in_duel or hero.hp <= 0 or phase in [INTRO, FALL]:
 		return
 	a -= position
 	b -= position
-	if phase == OPEN:
-		if touches(a, b, core, radius + 10):
+	if heart_active():
+		if touches(a, b, core, radius + HEART_RADIUS):
 			_spent[id] = true
-			_flash = 1.0
-			Fx.hitstop(0.14)
-			Fx.shake(0.82)
-			Fx.sound(self, "blast")
-			for i in 5:
-				Fx.burst(self, core + Vector2.RIGHT.rotated(i * TAU / 5) * 15, pigment if i % 2 else WHITE)
-			enter(FALL, 0.82, "封印破碎", 6)
+			if phase == OPEN and can_pierce(origin):
+				_finish()
+			else:
+				block(core + core.direction_to(origin) * 10)
+		elif phase == OPEN and intercept_decoy(a, b, radius):
+			_spent[id] = true
 	elif intercept(a, b, radius):
 		_spent[id] = true
-	elif _clang <= 0 and touches(a, b, body, radius + 24):
-		# An armored hit gives feedback without spending a spell that can
-		# still reach the correct target farther along its path.
-		_clang = 0.27
-		Fx.burst(self, body + body.direction_to(a) * 21, PaletteLib.STONE_LIGHT)
-		Fx.sound(self, "block")
+	elif touches(a, b, body, radius + 24):
+		block(body + body.direction_to(a) * 21)
+
+
+func _finish() -> void:
+	_flash = 1.0
+	Fx.hitstop(0.14)
+	Fx.shake(0.82)
+	Fx.sound(self, "blast")
+	for i in 5:
+		Fx.burst(self, core + Vector2.RIGHT.rotated(i * TAU / 5) * 15, pigment if i % 2 else WHITE)
+	enter(FALL, 0.82, 6)
+
+
+func block(at: Vector2) -> void:
+	if _clang > 0:
+		return
+	_clang = 0.23
+	Fx.burst(self, at, PaletteLib.STONE_LIGHT)
+	Fx.sound(self, "block")
+
+
+func can_pierce(_origin: Vector2) -> bool:
+	return true
+
+
+func intercept_decoy(_a: Vector2, _b: Vector2, _radius: float) -> bool:
+	return false
 
 
 func intercept(_a: Vector2, _b: Vector2, _radius: float) -> bool:
@@ -183,15 +245,22 @@ func success(at: Vector2) -> void:
 
 
 func _draw() -> void:
-	for j in 48:
-		var angle := j * TAU / 48
-		var pos := Vector2(cos(angle), sin(angle)) * Player.ARENA_RADIUS
-		draw_rect(Rect2(pos.round() - Vector2.ONE, Vector2(3, 2)), pigment if j % 3 == 0 else PaletteLib.DUSK)
 	for i in range(-6, 7):
 		var w := roundi(sqrt(36 - i * i) * 6)
-		draw_rect(Rect2(body.x - w, body.y + 34 + i, w * 2, 1), PaletteLib.SOOT)
-	if phase != FALL:
-		draw_ground()
+		draw_rect(Rect2(roundf(body.x) - w, roundf(body.y) + 34 + i, w * 2, 1), PaletteLib.SOOT)
+	if phase == FALL:
+		# Colored splinters land under the collapsing shell.
+		for i in 28:
+			var angle := TAU * i / 28
+			var q := core + Vector2(cos(angle), sin(angle) * 0.62) * (42 + i % 6 * 15) * progress()
+			q.y += 28 * progress() - 36 * sin(PI * progress())
+			draw_rect(Rect2(q.round(), Vector2(3, 2)), pigment if i % 3 else WHITE)
+	else:
+		draw_motion()
+
+
+func draw_motion() -> void:
+	pass
 
 
 func draw_ground() -> void:
@@ -199,42 +268,19 @@ func draw_ground() -> void:
 
 
 func _foreground() -> void:
-	if phase == OPEN:
-		var r := 15 + roundi(sin(clock * 10) * 2)
-		diamond(core, r, INK)
-		diamond(core, r - 2, pigment)
-		diamond(core, 9, WHITE)
-		surface.draw_arc(core, 21, -PI/2, -PI/2 + TAU * (1 - progress()), 36, WHITE, 2)
-	elif phase != FALL:
-		if _clang > 0.12:
-			surface.draw_arc(body, 31, 0, TAU, 9, WHITE, 2)
-		draw_attack()
+	if phase == FALL:
+		return
+	draw_attack()
+	if heart_active():
+		var frame := 0
+		if phase == FRACTURE:
+			frame = clampi(int(3.0 - (duration - time) * 12), 0, 2)
+		elif phase == OPEN:
+			frame = 3 + int(time * 14) % 5
+		elif phase == SEAL:
+			frame = 2 - mini(2, int(progress() * 3))
+		front_art.stamp(frame, core)
 
 
 func draw_attack() -> void:
 	pass
-
-
-func diamond(at: Vector2, size: float, color: Color) -> void:
-	var x := Vector2.RIGHT * size
-	var y := Vector2.DOWN * size
-	surface.draw_colored_polygon(PackedVector2Array([at-x, at-y, at+x, at+y]), color)
-
-
-func warning(at: Vector2, radius: float, ratio: float) -> void:
-	surface.draw_arc(at, radius, 0, TAU, 32, DANGER, 1)
-	surface.draw_arc(at, radius * (1.0 - ratio), 0, TAU, 24, WHITE, 1)
-	for i in 4:
-		var n := Vector2.RIGHT.rotated(PI * 0.5 * i)
-		surface.draw_line(at + n * (radius - 4), at + n * (radius + 3), DANGER, 2)
-
-
-func beam(a: Vector2, b: Vector2, radius: float, live: bool) -> void:
-	if live:
-		surface.draw_line(a, b, DANGER, radius * 2)
-		surface.draw_line(a, b, WHITE, radius)
-	else:
-		var offset := a.direction_to(b).orthogonal() * radius
-		surface.draw_line(a + offset, b + offset, DANGER)
-		surface.draw_line(a - offset, b - offset, DANGER)
-		surface.draw_dashed_line(a, b, WHITE, 1, 5)

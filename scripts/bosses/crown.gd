@@ -1,6 +1,6 @@
 extends Titan
-## The crown marks a trail, burns it in order and throws one white blade.
-## Hitting the blade with any weapon sends it back along its actual path.
+## Coals flare in the order they fell. Only the long blade can rebound.
+## When the mantle tears, its two swords keep circling the moving heart.
 const TRACE := &"trace"
 const BURN := &"burn"
 const DRAW := &"draw"
@@ -8,23 +8,32 @@ const THROW := &"throw"
 const REBOUND := &"rebound"
 const RECOVER := &"recover"
 const MARK_PERIOD := 0.39
+const ORBIT := 53.0
 var marks: Array[Vector2] = []
 var blade := Vector2.ZERO
 var previous := Vector2.ZERO
 var direction := Vector2.DOWN
+var guards: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 var _round := 0
-var _last_burn := -1
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _blade_start := Vector2.ZERO
 var _armed := false
 var _wings: Array[float] = []
+var _spin := 0.0
+var _side := 0.0
 
 
 func _init() -> void:
 	hue = Crystals.Hue.EMBER
 	body = Vector2(0, -30)
 	required = 3
+
+
+func animation_frame() -> int:
+	if heart_active() or phase == FALL:
+		return 8 + int(clock * 8) % 4
+	return super.animation_frame()
 
 
 func begin_pattern() -> void:
@@ -35,28 +44,26 @@ func begin_pattern() -> void:
 	if trial and broken > 0:
 		_wings.append_array([-2.0, 2.0])
 	_from = body
-	_to = Vector2((-86 if _round % 2 else 86) if broken else 0, -30)
+	_to = Vector2((-117 if _round % 2 else 117) if broken else 0, -30)
 	marks.clear()
-	_last_burn = -1
-	enter(TRACE, (3 + broken) * MARK_PERIOD, "保持移動　引開火痕")
+	enter(TRACE, (3 + broken) * MARK_PERIOD)
 
 
 func advance(delta: float) -> void:
 	match phase:
 		TRACE:
-			body = _from.lerp(_to, minf(1, progress() * 2))
+			body = _from.lerp(_to, smoothstep(0, 0.48, progress()))
 			if marks.size() < 3 + broken and time >= marks.size() * MARK_PERIOD:
 				marks.append(feet())
-				Fx.sound(self, "lock")
+				Fx.sound(self, "cinder")
 			if time >= duration:
-				enter(BURN, 0.34 + marks.size() * 0.15, "火痕即將爆開", 5)
+				enter(BURN, 0.38 + marks.size() * 0.15, 5)
 		BURN:
 			for i in marks.size():
 				var age := time - i * 0.15
 				if age < 0 or age > 0.34:
 					continue
-				if i != _last_burn and age <= delta:
-					_last_burn = i
+				if age < delta or (i == 0 and age == delta):
 					Fx.sound(self, "blast")
 					Fx.burst(self, marks[i], pigment)
 				if marks[i].distance_to(feet()) <= 28:
@@ -65,7 +72,8 @@ func advance(delta: float) -> void:
 				_armed = false
 				blade = body + Vector2(0, 2)
 				previous = blade
-				enter(DRAW, 1.1, "白刃出鞘時　揮擊反彈", 4)
+				Fx.sound(self, "draw")
+				enter(DRAW, 1.1, 4)
 		DRAW:
 			if progress() <= 0.70:
 				direction = body.direction_to(feet() - Vector2(0, 8))
@@ -76,27 +84,27 @@ func advance(delta: float) -> void:
 				Fx.sound(self, "charge")
 			if time >= duration:
 				Fx.sound(self, "throw")
-				enter(THROW, 2.2, "攻擊白刃！", 5)
+				enter(THROW, 2.65, 5)
 		THROW:
 			for angle in _wings:
-				var p := body + direction.rotated(angle * 0.54) * time * 156
-				if p.distance_to(feet() - Vector2(0, 8)) < 10:
+				var p := body + direction.rotated(angle * 0.54) * time * 183
+				if p.distance_to(feet() - Vector2(0, 8)) < 11:
 					harm(body)
 			previous = blade
-			blade += direction * delta * (123 + broken * 22)
-			if touches(previous, blade, feet() - Vector2(0, 8), 11):
+			blade += direction * delta * (138 + broken * 22)
+			if touches(previous, blade, feet() - Vector2(0, 8), 12):
 				harm(body)
-				enter(RECOVER, 0.75, "刀鋒發白時用攻擊迎擊")
-			elif absf(blade.x) >= 228 or absf(blade.y) >= 123 or time >= duration:
-				enter(RECOVER, 0.58, "靠近飛刃路徑再迎擊")
+				enter(RECOVER, 0.75)
+			elif absf(blade.x) >= 307 or absf(blade.y) >= 176 or time >= duration:
+				enter(RECOVER, 0.58)
 		REBOUND:
 			blade = _blade_start.lerp(body, progress())
 			if time >= duration:
 				success(body)
 				if broken == required:
-					expose(body, 3.0)
+					_flare()
 				else:
-					enter(RECOVER, 0.64, "王冠裂開", 6)
+					enter(RECOVER, 0.64, 6)
 		RECOVER:
 			if time >= duration:
 				begin_pattern()
@@ -111,7 +119,44 @@ func intercept(a: Vector2, b: Vector2, radius: float) -> bool:
 	Fx.sound(self, "parry")
 	Fx.hitstop(0.08)
 	Fx.burst(self, blade, WHITE)
-	enter(REBOUND, 0.34, "白刃反彈", 5)
+	enter(REBOUND, 0.34, 5)
+	return true
+
+
+func _flare() -> void:
+	_from = body
+	_side = -1.0 if body.x > 0 else 1.0
+	_to = Vector2(_side * 133, 12)
+	_spin = 0.0
+	guards.fill(body)
+	fracture(body, 1.66, 1.82)
+
+
+func move_heart(delta: float) -> void:
+	var distance := ORBIT
+	if phase == FRACTURE:
+		var t := smoothstep(0.08, 0.88, progress())
+		body = _from.lerp(_to, t)
+		body.y -= sin(PI*t) * 47
+		distance *= smoothstep(0, 0.39, progress())
+		pose = 4 if t < 0.79 else 6
+	else:
+		body = _to - Vector2(_side * time * 35, sin(time * 2.4) * 22)
+	core = body
+	_spin += delta * (3.45 if trial else 2.55) * _side
+	for i in 2:
+		guards[i] = core + Vector2.RIGHT.rotated(_spin + i*PI) * distance
+		if distance >= ORBIT and guards[i].distance_to(feet() - Vector2(0, 9)) < 17:
+			harm(guards[i])
+
+
+func can_pierce(origin: Vector2) -> bool:
+	# Going inside the orbit is risky, but rewards a well timed dash. From
+	# outside it, even a wide spell must reach the heart between the swords.
+	for guard in guards:
+		if touches(origin, core, guard, 20):
+			Fx.burst(self, guard, pigment)
+			return false
 	return true
 
 
@@ -120,34 +165,49 @@ func recover() -> void:
 	begin_pattern()
 
 
+func draw_ground() -> void:
+	if phase not in [TRACE, BURN]:
+		return
+	for i in marks.size():
+		var age := time - i * 0.15 if phase == BURN else -1.0
+		if age < 0:
+			var load_time := time - i * MARK_PERIOD if phase == TRACE else MARK_PERIOD
+			ground_art.stamp(8 + clampi(int(load_time*8),0,3), marks[i] - Vector2(0, 11))
+		elif age < 0.34:
+			ground_art.stamp(12 + mini(3, int(age * 12)), marks[i] - Vector2(0, 11))
+
+
+func draw_motion() -> void:
+	if heart_active():
+		for i in 2:
+			var d := guards[i].distance_to(core)
+			for j in range(1, 14):
+				var a := _spin + i * PI - j * _side * 0.065
+				var v := Vector2.RIGHT.rotated(a)
+				var p := core + v * (d + sin(j * 2 + clock * 19) * 3)
+				var q := core + v.rotated(_side * 0.09) * d
+				draw_line(p.round(), q.round(), PaletteLib.RED_DARK, 7)
+				draw_line(p.round(), q.round(), pigment, 3)
+				if j < 8:
+					draw_line(p.round(), q.round(), PaletteLib.FIRE)
+	elif phase in [THROW, REBOUND]:
+		var v := direction if phase == THROW else -direction
+		for j in range(22):
+			var at := blade - v * (j * 2.7 + 5) + v.orthogonal() * sin(clock*34+j*1.2) * j * 0.37
+			draw_rect(Rect2(at.round(), Vector2(2,2)), WHITE if j < 10 else PaletteLib.FIRE)
+
+
 func draw_attack() -> void:
-	if phase in [TRACE, BURN]:
-		for i in marks.size():
-			var age := time - i * 0.15 if phase == BURN else -1.0
-			if age < 0:
-				warning(marks[i], 28, progress() if phase == TRACE else 0.98)
-			elif age < 0.34:
-				surface.draw_circle(marks[i], 28, PaletteLib.shade(hue))
-				surface.draw_arc(marks[i], 28, 0, TAU, 24, pigment, 3)
-				for j in 5:
-					diamond(marks[i] + Vector2(j * 9 - 18, -age * 42), 5, PaletteLib.RED_HOT)
-	if phase in [DRAW, THROW, REBOUND]:
-		if phase == DRAW:
-			surface.draw_dashed_line(body, body + direction * 290, WHITE, 1, 6)
-		for angle in _wings:
-			var v := direction.rotated(angle * 0.54)
-			if phase == DRAW:
-				surface.draw_dashed_line(body, body + v * 220, DANGER, 1, 5)
-			elif phase == THROW:
-				var p := body + v * time * 156
-				surface.draw_line(p, p - v * 16, PaletteLib.RED_HOT, 3)
-				diamond(p, 6, DANGER)
+	if heart_active():
+		for i in 2:
+			front_art.stamp(20 + int(clock*13) % 4, guards[i])
+			front_art.stamp(16, guards[i], _spin + i * PI + _side * PI * 0.5)
+	elif phase in [DRAW, THROW, REBOUND]:
+		if phase == THROW:
+			for angle in _wings:
+				var v := direction.rotated(angle * 0.54)
+				front_art.stamp(19, body + v * time * 183, v.angle())
 		var n := direction if phase != REBOUND else -direction
-		var s := n.orthogonal()
-		var col := WHITE if _armed else pigment
-		surface.draw_line(blade - n*14, blade + n*10, INK, 7)
-		surface.draw_line(blade - n*12, blade + n*11, col, 4)
-		surface.draw_line(blade - n*7 - s*7, blade - n*7 + s*7, PaletteLib.YELLOW, 3)
-		diamond(blade + n*9, 5, col)
-		if _armed:
-			surface.draw_arc(blade, 17, 0, TAU, 8, WHITE)
+		if phase == DRAW:
+			front_art.stamp(20 + int(clock*13) % 4, blade)
+		front_art.stamp(17 + int(clock*12) % 2 if _armed else 16, blade, n.angle())

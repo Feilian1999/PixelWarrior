@@ -6,6 +6,8 @@ const CUES := {
 	"blast": [110, 0.34, 0.36], "charge": [880, 0.19, 0.02], "parry": [1400, 0.25, 0.02],
 	"block": [490, 0.115, 0.1], "gong": [220, 1.24, 0.01], "lock": [550, 0.2, 0.03], "surf": [120, 0.71, 0.65],
 	"note0": [330, 0.58, 0.0], "note1": [440, 0.58, 0.0], "note2": [554, 0.58, 0.0],
+	"bloom": [784, 0.65, 0.008], "close": [210, 0.36, 0.09], "hoof": [76, 0.19, 0.12],
+	"wing": [325, 0.36, 0.24], "cinder": [114, 0.18, 0.4], "draw": [452, 0.54, 0.045],
 	"note3": [660, 0.58, 0.0], "awaken": [88, 1.25, 0.04], "win": [330, 1.7, 0.0],
 }
 static var sounds := {}
@@ -60,9 +62,9 @@ static func _sample(kind: String) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	var pitch := -0.42
-	if kind in ["lift", "charge"]:
+	if kind in ["lift", "charge", "draw"]:
 		pitch = 0.35
-	elif kind.begins_with("note") or kind in ["win", "gong", "awaken"]:
+	elif kind.begins_with("note") or kind in ["win", "gong", "awaken", "bloom"]:
 		pitch = 0.0
 	for i in n:
 		var t := float(i) / n
@@ -70,6 +72,10 @@ static func _sample(kind: String) -> AudioStreamWAV:
 		var tone := sin(a * (1.0 + t * pitch))
 		if pitch == 0:
 			tone += sin(a * 2.005) * 0.37 + sin(a * 3.04) * 0.12
+		if kind == "bloom":
+			tone = 0.45 * (tone + sin(a*1.501)*0.9 + sin(a*2.0)*0.75)
+		if kind == "gong":
+			tone = 0.48 * (tone + sin(a*0.499) + sin(a*1.51)*0.4 + sin(a*2.73)*0.25)
 		if kind == "win":
 			tone += sin(a * 1.5) * 0.62 + sin(a * 1.25) * 0.3
 		var value := lerpf(tone, rng.randf_range(-1, 1), spec[2])

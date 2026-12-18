@@ -91,7 +91,7 @@ func _equip(slot: int, hue: int) -> void:
 
 func _gold_trial() -> void:
 	var o: Vector2 = Basin.SITES[1]
-	await _go(o + Vector2(-107, 35))
+	await _go(o + world.boss.bells[0])
 	await _phase(&"lock")
 	_axis(Vector2.UP)
 	await _tap("dash")
@@ -102,12 +102,12 @@ func _gold_trial() -> void:
 	await _tap("dash")
 	_axis(Vector2.ZERO)
 	await _wait(8)
-	await _go(o + Vector2(107, -35))
+	await _go(o + world.boss.bells[1])
 	await _phase(&"lock")
 	_axis(Vector2.DOWN)
 	await _tap("dash")
 	_axis(Vector2.ZERO)
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _strike_core()
 
 
@@ -124,11 +124,11 @@ func _moth_trial() -> void:
 			if not hero.hp:
 				_fail("hit while playing note %d at %s" % [i+1, hero.position])
 				return
-			var danger: bool = moth.laser_time > 0.64 and moth.laser_time < 1.38
+			var danger: bool = moth.volley_time > 0.64 and moth.volley_time < 1.38
 			if hero.position.distance_to(spot) < 22 and not danger and hero.state == Player.State.MOVE:
 				break
 			_axis(hero.position.direction_to(spot))
-			if moth.laser_time >= 1.07 and moth.laser_time < 1.13 and hero.dash_cd <= 0:
+			if moth.volley_time >= 1.07 and moth.volley_time < 1.13 and hero.dash_cd <= 0:
 				await _tap("dash")
 			await get_tree().physics_frame
 		_axis(hero.position.direction_to(spot))
@@ -136,5 +136,5 @@ func _moth_trial() -> void:
 		_axis(Vector2.ZERO)
 		await _wait(15)
 		_check(moth.broken == i+1, "avoid light while sounding note %d" % (i+1))
-	await _phase(Titan.OPEN)
+	await _phase(Titan.FRACTURE)
 	await _strike_core()
