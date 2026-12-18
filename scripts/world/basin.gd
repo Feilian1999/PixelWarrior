@@ -5,6 +5,9 @@ const MAP_SCALE := 12.0
 const SITES := [Vector2(1440, 1101), Vector2(522, 810), Vector2(2496, 1380), Vector2(1725, 338)]
 const SPAWN := Vector2(1440, 1171)
 const SEED := Vector2(1440, 1101)
+const DESCENT := SEED - Vector2(0, 37)
+# The space beneath the valley lies beyond the coastline's collision mesh.
+const DEPTHS := Vector2(4096, 1024)
 const MEMORIES := [Vector2(832, 1449), Vector2(2310, 488), Vector2(1560, 1761)]
 const PINS := SITES + MEMORIES
 const SPRINGS := [

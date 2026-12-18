@@ -2,6 +2,7 @@ class_name Player
 extends CharacterBody2D
 
 signal died
+signal siphoned(hue: int)
 signal cast_created(cast: WeaponCast)
 signal perfect_dodge
 
@@ -80,9 +81,9 @@ func _ready() -> void:
 
 
 func _on_colors_changed() -> void:
-	var palette := "ember" if Run.weapon < 0 else str(Crystals.PALETTES[Run.weapon])
+	var palette := str(Crystals.PALETTES[Run.weapon]) if Crystals.ALL.has(Run.weapon) else "ember"
 	_mat.set_shader_parameter("palette", PaletteLib.strip(palette))
-	_mat.set_shader_parameter("color_restore", 0.0 if Run.weapon < 0 else 1.0)
+	_mat.set_shader_parameter("color_restore", 1.0 if Crystals.ALL.has(Run.weapon) else 0.0)
 	spare = false
 	rewind = 0.0
 	empowered = 0.0
@@ -96,7 +97,7 @@ func place(at: Vector2, dueling: bool = false, center := Vector2.ZERO) -> void:
 	arena = center
 	in_duel = dueling
 	hp = MAX_HP
-	shield = Run.echoes.size() == 3
+	shield = Run.echoes.size() == 3 and Run.chapter in [Run.Chapter.VALLEY, Run.Chapter.ROOTS, Run.Chapter.DAWN]
 	state = State.MOVE
 	dash_cd = 0.0
 	counter = 0.0
@@ -248,7 +249,7 @@ func _attack(delta: float, input: Vector2) -> void:
 		cast.position = position - STRIKE_HEIGHT
 		get_parent().add_child(cast)
 		cast_created.emit(cast)
-		Fx.sound(self, "cut" if _pigment == Crystals.Hue.EMBER else "throw")
+		Fx.sound(self, "cut" if _pigment in [Crystals.Hue.EMBER, Crystals.MONO] else "throw")
 	var end := _startup + 0.08
 	var lunge := 105.0 if strike in [Strike.RETURN, Strike.RUSH] else 32.0
 	if _pigment in [Crystals.Hue.TIDE, Crystals.Hue.DREAM]:
@@ -323,10 +324,10 @@ func separate_from(point: Vector2, distance: float, delta: float) -> void:
 	position += normal * minf(gap, 335.0 * delta)
 
 
-func danger(origin: Vector2) -> void:
+func danger(origin: Vector2, engulfing := false) -> void:
 	if hp <= 0 or not in_duel:
 		return
-	if state == State.DASH:
+	if state == State.DASH and not engulfing:
 		if _time <= 0.115 and counter <= 0:
 			counter = 0.62
 			Fx.sound(self, "parry")
@@ -341,7 +342,9 @@ func danger(origin: Vector2) -> void:
 		Fx.sound(self, "parry")
 		Fx.burst(get_parent(), position, PaletteLib.JADE)
 		return
-	hp -= 1
+	var lost := Run.steal() if Run.chapter == Run.Chapter.THEFT else Crystals.EMPTY
+	if lost == Crystals.EMPTY:
+		hp -= 1
 	_flash = 1.0
 	_time = 0.0
 	velocity = origin.direction_to(position) * 155
@@ -355,6 +358,8 @@ func danger(origin: Vector2) -> void:
 		died.emit()
 	else:
 		state = State.HURT
+		if lost != Crystals.EMPTY:
+			siphoned.emit(lost)
 
 
 func _animate(delta: float) -> void:
@@ -396,7 +401,7 @@ func _animate(delta: float) -> void:
 	blade.default_color = PaletteLib.tint(Run.weapon)
 	var length := 20 if Run.weapon == Crystals.Hue.BRONZE else 12
 	blade.points = PackedVector2Array([hand.round(), (hand + Vector2.RIGHT.rotated(angle) * length).round()])
-	blade.visible = blade.visible and Run.weapon in [Crystals.Hue.EMBER, Crystals.Hue.BRONZE]
+	blade.visible = blade.visible and Run.weapon in [Crystals.Hue.EMBER, Crystals.Hue.BRONZE, Crystals.MONO]
 	queue_redraw()
 
 

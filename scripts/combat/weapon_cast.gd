@@ -26,6 +26,9 @@ func _init(pigment: int, direction: Vector2, empowered: bool, backhand: bool, la
 	finisher = last
 	color = PaletteLib.tint(hue)
 	match hue:
+		Crystals.MONO:
+			duration = 0.17
+			reach = 37.0 if strong or finisher else 29.0
 		Crystals.Hue.EMBER:
 			duration = 0.28 if strong or finisher else 0.14
 			reach = 118.0 if strong else (84.0 if finisher else 31.0)
@@ -45,6 +48,10 @@ func _physics_process(delta: float) -> void:
 	elapsed = minf(duration, elapsed + delta)
 	var t := elapsed / duration
 	match hue:
+		Crystals.MONO:
+			tip = aim * lerpf(13, reach, minf(1.0, t * 2.5))
+			if t <= 0.52:
+				_touch(aim * 6, tip, 9.0)
 		Crystals.Hue.EMBER:
 			tip = aim * lerpf(12.0, reach, t)
 			radius = 18.0 if strong or finisher else 14.0
@@ -78,6 +85,13 @@ func _draw() -> void:
 	var t := elapsed / duration
 	var n := aim.orthogonal()
 	match hue:
+		Crystals.MONO:
+			var cross := n * (9 if reverse else -9) * (1.0 - t)
+			var point := tip + cross
+			var root := aim * (reach * t * 0.8)
+			draw_line(root, point, PaletteLib.INK, 6)
+			draw_line(root - n * 2, point, PaletteLib.WHITE, 2)
+			draw_line(point - aim * 10 + n * 5, point + aim * 4, PaletteLib.WHITE)
 		Crystals.Hue.EMBER:
 			var a := aim.angle()
 			if t < 0.65 or not (strong or finisher):

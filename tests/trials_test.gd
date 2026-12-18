@@ -30,6 +30,12 @@ func _run() -> void:
 	get_tree().quit(failures)
 
 
+func _endgame() -> void:
+	# Both the four loose crystals and the fused prism must support all pairs.
+	await _loadouts()
+	await super._endgame()
+
+
 func _ready_trial(i: int) -> void:
 	await _travel(i)
 	await _go(Basin.SITES[i] + Vector2(0, 50))
@@ -81,11 +87,11 @@ func _loadouts() -> void:
 
 func _equip(slot: int, hue: int) -> void:
 	if hud.focus != slot:
-		await _tap("move_right")
+		await _tap("move_down" if Run.complete() else "move_right")
 	for i in 4:
 		if hud.cursor == hue:
 			break
-		await _tap("move_down")
+		await _tap("move_right" if Run.complete() else "move_down")
 	await _tap("attack")
 
 

@@ -4,9 +4,12 @@ extends "res://tests/slice_test.gd"
 
 const ORDERS := [[1,2,3], [1,3,2], [2,1,3], [2,3,1], [3,1,2], [3,2,1]]
 
+var _shadow_first := false
+
 
 func _run() -> void:
 	for sequence in ORDERS:
+		_shadow_first = sequence[1] > sequence[2]
 		await _order(sequence)
 	print("ALL ROUTES PASSED, ", count, " checks")
 	get_tree().quit(failures)
@@ -39,7 +42,33 @@ func _order(sequence: Array) -> void:
 	await _go(Basin.SEED + Vector2(0, 54))
 	await _tap("interact")
 	await _duel_sword()
+	await _endgame()
 	_check(Run.complete(), "whole pilgrimage without the ward")
+
+
+func _first_clasp() -> void:
+	if not _shadow_first:
+		await super._first_clasp()
+		return
+	# Survive the first tide away from both loops, then use the shadow
+	# first. The mask must also be solvable in reverse order.
+	await _phase(&"strike")
+	_axis(Vector2.UP)
+	await _tap("dash")
+	_axis(Vector2.ZERO)
+	await _go(Basin.DEPTHS + Vector2(-29, 56))
+	await _phase(&"sweep")
+	await _go(Basin.DEPTHS + Vector2(-29, -8))
+	await _phase(&"undertow")
+	await _tap("fade")
+	_axis(Vector2.DOWN)
+	await _tap("dash")
+	_axis(Vector2.ZERO)
+	await _phase(&"grip")
+	_check(world.boss.broken == 0 and Run.faded, "side-step the first grip")
+	await _cross_arena(1)
+	await _lure(1)
+	_check(world.boss.caught == [false, true], "start with the moon clasp")
 
 
 func _follow_chart(hue: int) -> void:

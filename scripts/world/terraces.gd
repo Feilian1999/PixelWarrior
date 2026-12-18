@@ -37,6 +37,7 @@ var _canopies: Array[ShaderMaterial] = []
 var _witness := Node2D.new()
 var _stones: Array[Sprite2D] = []
 var _active := -1
+var _stairs := VesperArt.piece(VesperArt.MASK, 14)
 
 
 func _ready() -> void:
@@ -83,6 +84,8 @@ func _ready() -> void:
 		stone.position = Basin.SITES[i] + Vector2(0, -30)
 		add_child(stone)
 		_stones.append(stone)
+	_stairs.position = Basin.DESCENT
+	add_child(_stairs)
 	Run.progress_changed.connect(_refresh)
 	_refresh()
 
@@ -98,6 +101,8 @@ func _shadows(layer: Node2D) -> void:
 func _refresh() -> void:
 	for i in Crystals.ALL:
 		var amount := 1.0 if Run.defeated.has(i) else (0.35 if Run.crystals.has(i) else 0.18)
+		if Run.stolen.has(i):
+			amount = 0.0
 		_canopies[i].set_shader_parameter("color_restore", amount)
 	set_active(_active)
 
@@ -105,5 +110,7 @@ func _refresh() -> void:
 func set_active(id: int) -> void:
 	_active = id
 	_witness.visible = id != 0
+	_stairs.visible = id < 0 and Run.chapter in [Run.Chapter.ROOTS, Run.Chapter.RETURN]
+	Titan.set_frame(_stairs, 15 if Run.knows_fade() else 14)
 	for i in Crystals.ALL:
 		_stones[i].visible = i != id and not Run.defeated.has(i) and i > 0

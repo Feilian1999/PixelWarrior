@@ -32,7 +32,7 @@ var pigment: Color
 var broken := 0
 var required := 2
 var pose := -1
-var sprite := Sprite2D.new()
+var sprite: Sprite2D
 var ground_art := RelicLayer.new()
 var front_art := RelicLayer.new()
 var material_swap: ShaderMaterial
@@ -54,6 +54,7 @@ func _ready() -> void:
 	pigment = PaletteLib.tint(hue)
 	ground_art.configure(hue, draw_ground)
 	add_child(ground_art)
+	sprite = Sprite2D.new()
 	sprite.texture = ART[hue]
 	material_swap = PaletteLib.make(Crystals.PALETTES[hue], false, 0.0)
 	sprite.material = material_swap

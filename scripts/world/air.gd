@@ -29,14 +29,14 @@ func _draw() -> void:
 		var p := Vector2(i * 127 + sin(time + i) * 7, i * 37 - time * (4 + i % 8))
 		p = center + (p - center + wrap / 2).posmodv(wrap) - wrap / 2
 		var col := PaletteLib.DUSK
-		if Run.defeated.size() > 0 and i % 2 == 0:
+		if Run.defeated.size() > 0 and Run.stolen.is_empty() and i % 2 == 0:
 			col = PaletteLib.tint(Run.defeated[i % Run.defeated.size()])
 		draw_rect(Rect2(p.round(), Vector2(1 + i % 2, 1)), col)
 	for i in Crystals.ALL:
 		var o: Vector2 = Basin.SITES[i]
 		if not view.has_point(o):
 			continue
-		if Run.defeated.has(i):
+		if Run.defeated.has(i) and not Run.stolen.has(i):
 			_bloom(o, i)
 		if i != active:
 			_altar(o, i)
@@ -73,14 +73,16 @@ func _petals(o: Vector2) -> void:
 		var t := fposmod(j * 39.1 + _wind * 1.6, 116.0)
 		var p := o + Vector2(j * 83 % 278 - 139 + 14 * sin(t * 0.06 + j), t - 129)
 		var hue := 1 if p.x < o.x - 37 else (2 if p.x > o.x + 37 else 3)
-		var color := PaletteLib.tint(hue) if Run.defeated.has(hue) else PaletteLib.DUSK
+		var color := PaletteLib.tint(hue) if Run.defeated.has(hue) and not Run.stolen.has(hue) else PaletteLib.DUSK
 		if Run.complete() and j % 2:
 			color = PaletteLib.RED
 		draw_rect(Rect2(p.round(), Vector2(1 if t < 35 else 3, 1)), color)
 
 
 func _altar(o: Vector2, i: int) -> void:
-	var col := PaletteLib.tint(i)
+	if i == 0 and Run.chapter in [Run.Chapter.ROOTS, Run.Chapter.RETURN]:
+		return
+	var col := PaletteLib.DUSK if Run.stolen.has(i) else PaletteLib.tint(i)
 	if i == 0 and not Run.crystals.is_empty() and not Run.can_challenge(i):
 		for j in range(1, 4):
 			var at := o + Vector2((j - 2) * 22, 0)

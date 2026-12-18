@@ -34,7 +34,8 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	elapsed += 1
 	if not shots.is_empty() and is_instance_valid(world) and world.boss and hero.hp > 0:
-		_capture_motion()
+		if world.active != Room.FINAL:
+			_capture_motion()
 	if elapsed > 12000:
 		push_error("Timed out before completion")
 		get_tree().quit(1)
@@ -145,6 +146,7 @@ func _run() -> void:
 	await _lake()
 	await _garden()
 	await _king()
+	await _endgame()
 	_check(Run.complete() and Run.world_restore == 1.0, "all four colors restored")
 	_check(hud.page == Hud.Page.END, "ending reached")
 	await _wait(23)
@@ -181,6 +183,13 @@ func _check_stairs() -> void:
 			var blocked := hero.test_move(Transform2D(0, center), side * (half_width + 4), hit)
 			_check(blocked and absf(hit.get_travel().length() + 4 - half_width) < 2,
 				"side wall at %s toward %s" % [center, side])
+			# The last two treads widen below the curb. A projecting end can
+			# trap the player here even if all straight paths are clear.
+			var corner := center + side * (half_width + 1) + Vector2.DOWN * 23
+			var diagonal := -side * 12 + Vector2.UP * 5
+			_check(not hero.test_move(Transform2D(0, corner), diagonal)
+				and not hero.test_move(Transform2D(0, corner + diagonal), -diagonal),
+				"diagonal stair entrance at %s on %s" % [center, side])
 		var area := Rect2i(int(center.x - half_width), int(center.y) - 30, flight.z, 60)
 		_check(_clear_of_props(area), "stairs and landings visible at %s" % center)
 
@@ -546,3 +555,183 @@ func _shot(name: String) -> void:
 	var err := get_tree().root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 	if err != OK:
 		_fail("screenshot write %s" % name)
+
+
+func _endgame() -> void:
+	elapsed = 0
+	_check(Run.guardians_cleared() and not Run.complete() and hud.page == Hud.Page.PLAY, "crown opens the roots, not the ending")
+	var build := Vector2i(Run.weapon, Run.step)
+	await _go(Basin.DESCENT)
+	_check(world.at_descent(), "reach the stairs below the witness")
+	await _shot("17a_roots")
+	await _tap("interact")
+	_check(world.active == Room.FINAL and not hero.shield and Run.chapter == Run.Chapter.THEFT, "four crystals take the place of health")
+	await _wait(99)
+	await _shot("17b_awakening")
+	await _tap("attack")
+	var previous := 4
+	var saw_theft := false
+	var saw_rift := false
+	for tick in 2600:
+		if Run.crystals.size() != previous:
+			previous -= 1
+			_check(Run.crystals.size() == previous and Run.stolen.size() == 4-previous and
+				hero.hp == Player.MAX_HP and not Run.complete(), "each contact takes just one crystal, %d remain" % previous)
+			if previous == 2:
+				_check(Vector2i(Run.weapon,Run.step) == build, "reserve stolen before equipment")
+			elif previous == 1:
+				_check(Run.step == -1 and Run.weapon == build.x, "step taken before sword")
+		if world.mirrors:
+			break
+		if not saw_theft and previous == 2 and world.boss.phase == &"siphon" and world.boss.progress() >= 0.44:
+			saw_theft = true
+			await _shot("17b_theft")
+		if not saw_rift and world.boss.phase == &"drop" and world.boss.progress() >= 0.63:
+			saw_rift = true
+			await _shot("17b_rift")
+		await get_tree().physics_frame
+	_check(saw_theft and saw_rift, "crystals fly to the palm before the floor splits")
+	_check(world.mirrors != null and Run.crystals.is_empty() and previous == 0 and hud.page == Hud.Page.PLAY, "exile instead of defeat")
+	await _solve_pools()
+	await _go(Basin.DESCENT)
+	await _tap("interact")
+	_check(world.active == Room.FINAL and Run.chapter == Run.Chapter.REMATCH, "return to the giant")
+	await _win_rematch()
+	_check(hud.page == Hud.Page.END and Run.complete(), "giant falls and ending opens")
+	_check(Run.crystals == [Crystals.PRISM, Crystals.MONO] and Run.stolen.is_empty(), "four hues fused into a single prism")
+	_check(Vector2i(Run.weapon, Run.step) == build and not Run.faded, "prism remembers equipped pair")
+
+
+func _solve_pools() -> void:
+	var land := world.mirrors
+	var at := land.position
+	await _tap("atlas")
+	_check(hud.page == Hud.Page.PLAY, "cannot bypass the pools by map recall")
+	await _tap("fade")
+	_check(not Run.knows_fade() and not Run.faded, "cannot cast the skill yet")
+	await _go(at+MirrorLand.PLATES[0])
+	await _shot("17c_water")
+	for i in 190:
+		if world.echo.matches(false, hero.position, 18) and world.echo.remaining > 1.8:
+			break
+		await get_tree().physics_frame
+	_check(Run.faded and world.echo.remaining > 1.8 and not land.open[0], "water makes a bright imprint")
+	await _go(at+MirrorLand.PLATES[1])
+	_check(land.open[0] and not land.open[1], "traveller and echo hold two plates")
+	await _go(at+Vector2(0,792))
+	await _go(at+Vector2(0,660))
+	for side in 2:
+		await _go(at+MirrorLand.RINGS[side])
+		for tick in 370:
+			if land.caught[side]:
+				break
+			await get_tree().physics_frame
+		_check(land.caught[side] and Run.faded == (side==0), "statue %d caught the matching imprint" % side)
+		await _shot("17d_statue_%d" % side)
+	await _go(at+Vector2(0,470))
+	await _go(at+MirrorLand.SPRING)
+	_check(Run.crystals == [Crystals.MONO] and Run.weapon == Crystals.MONO and not Run.faded, "take black and white crystal")
+	await _shot("17e_spring")
+	await _cross_streams()
+
+
+func _cross_streams() -> void:
+	var at := world.mirrors.position
+	await _tap("fade")
+	await _go(at+Vector2(0,228))
+	_check(Run.faded and Run.world_restore == 0 and world.echo.matches(false,at+MirrorLand.SPRING,16), "pass the color current in gray")
+	await _shot("17f_veil")
+	await _tap("fade")
+	_axis(Vector2.UP)
+	for tick in 110:
+		if world.mirrors == null:
+			break
+		await get_tree().physics_frame
+	_axis(Vector2.ZERO)
+	await _wait(10)
+	_check(world.mirrors == null and Run.chapter == Run.Chapter.RETURN and not Run.faded and not hero.shield,
+			"return through the shadow with color restored")
+
+
+func _win_rematch() -> void:
+	await _first_clasp()
+	await _break_second()
+	await _strike_giant()
+
+
+func _first_clasp() -> void:
+	var at := Basin.DEPTHS
+	await _phase(&"strike")
+	_axis(Vector2.UP)
+	await _tap("dash")
+	_axis(Vector2.ZERO)
+	await _go(at+Vector2(-100,56))
+	await _phase(&"sweep")
+	await _go(at+UnseenRig.RINGS[0],7)
+	await _lure(0)
+
+
+func _break_second() -> void:
+	var side := 1 if world.boss.caught[0] else 0
+	await _cross_arena(side)
+	await _lure(side)
+	await _phase(Titan.FRACTURE)
+	await _go(Basin.DEPTHS + Vector2(39 if side == 1 else -39, 32), 6)
+	await _shot("17h_torn")
+	await _phase(Titan.OPEN)
+
+
+func _cross_arena(side: int) -> void:
+	var at := Basin.DEPTHS
+	await _phase(&"borrow")
+	await _wait(35)
+	_axis(Vector2.RIGHT if side == 1 else Vector2.LEFT)
+	await _tap("dash")
+	_axis(Vector2.ZERO)
+	await _go(at + Vector2(100 if side == 1 else -100, 52))
+	await _phase(&"strike")
+	_axis(Vector2.UP)
+	await _tap("dash")
+	_axis(Vector2.ZERO)
+	await _wait(16)
+	if world.boss.broken == 0:
+		await _go(at + Vector2(100 if side == 1 else -100, 56))
+		await _phase(&"sweep")
+	await _go(at + UnseenRig.RINGS[side], 7)
+
+
+func _lure(side: int) -> void:
+	var previous := world.boss.broken
+	await _phase(&"undertow")
+	await _tap("fade")
+	_check(world.echo.matches(side==1,Basin.DEPTHS+UnseenRig.RINGS[side],25), "leave echo on clasp %d" % side)
+	_axis(Vector2.DOWN)
+	await _tap("dash")
+	await _wait(9)
+	_axis(Vector2.ZERO)
+	await _shot("17g_tide_%d" % side)
+	await _phase(&"grip")
+	_check(world.boss.broken == previous + 1 and world.boss.caught[side], "giant grabs its own clasp %d" % side)
+
+
+func _strike_giant() -> void:
+	var giant := world.boss
+	await _shot("17i_heart")
+	var previous := giant.core
+	for tick in 85:
+		if giant.phase != Titan.OPEN:
+			break
+		var to := giant.position + giant.core + Player.STRIKE_HEIGHT - hero.position
+		# Lead the swinging heart by the startup and extension of the blade.
+		var motion := giant.core - previous
+		previous = giant.core
+		_axis((to + motion * 7).normalized())
+		if tick >= 2 and to.length() < 37 and hero.state == Player.State.MOVE:
+			await _tap("attack")
+			break
+		await get_tree().physics_frame
+	_axis(Vector2.ZERO)
+	await _phase(Titan.FALL)
+	await _wait(136)
+	await _shot("17j_fusion")
+	await _wait(48)

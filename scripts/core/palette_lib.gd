@@ -32,8 +32,10 @@ const LILAC := Color("c89aff")
 const SOOT := Color("15162c")
 const SLATE := Color("343555")
 const DUSK := Color("8489a8")
-const LIGHT := [RED, YELLOW, JADE, LILAC]
-const DEEP := [Color("7c1838"), Color("80404a"), Color("104471"), Color("4b2576")]
+# Indexed by Crystals.Hue, then MONO (4) and PRISM (5). Crystals.UNSEEN is also 4
+# but is a title index only: the final titan sets its pigment directly.
+const LIGHT := [RED, YELLOW, JADE, LILAC, WHITE, Color("fff2b2")]
+const DEEP := [Color("7c1838"), Color("80404a"), Color("104471"), Color("4b2576"), SOOT, Color("6b518f")]
 
 
 static func tint(hue: int) -> Color:

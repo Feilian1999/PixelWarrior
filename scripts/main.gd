@@ -14,6 +14,8 @@ func _ready() -> void:
 	cam = ShakeCamera.new()
 	cam.room = room
 	add_child(cam)
+	room.shifted.connect(cam.snap)
+	_install_veil()
 	hud = Hud.new()
 	hud.world = room
 	hud.travelled.connect(cam.snap)
@@ -21,3 +23,18 @@ func _ready() -> void:
 	var touch := TouchControls.new()
 	touch.hud = hud
 	add_child(touch)
+
+
+func _install_veil() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 4
+	add_child(layer)
+	var veil := ColorRect.new()
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://shaders/veil.gdshader")
+	veil.material = ink
+	layer.add_child(veil)
+	veil.visible = Run.faded
+	Run.veil_changed.connect(veil.set_visible)

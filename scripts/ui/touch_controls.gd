@@ -21,6 +21,7 @@ func _ready() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_canvas)
 	_canvas.draw.connect(_paint)
+	hud.page_changed.connect(_release_hidden)
 
 
 ## Buttons shown for the current page: [action, glyph, center, radius].
@@ -35,11 +36,16 @@ func _buttons() -> Array:
 		["attack", "斬", size - Vector2(58, 58), 24.0],
 		["dash", "衝", size - Vector2(112, 34), 17.0],
 		["interact", "觸", size - Vector2(36, 112), 16.0],
-		["swap", "換", size - Vector2(100, 92), 13.0],
 	]
-	if world.active >= 0:
+	if Run.knows_fade():
+		list.append(["fade", "復" if Run.faded else "褪", size - Vector2(108, 93), 20.0])
+		if Run.complete():
+			list.append(["swap", "換", size - Vector2(157, 62), 15.0])
+	elif not world.mirrors:
+		list.append(["swap", "換", size - Vector2(100, 92), 13.0])
+	if world.active >= 0 and not world.locked():
 		list.append(["back", "退", Vector2(size.x - 26, 58), 13.0])
-	elif Run.defeated.has(world.site):
+	elif Run.defeated.has(world.site) and Run.can_challenge(world.site):
 		list.append(["restart", "試", Vector2(size.x - 26, 58), 13.0])
 	return list
 
@@ -111,15 +117,24 @@ func _release_stick() -> void:
 		Input.action_release(action)
 
 
-func _process(_delta: float) -> void:
-	# Panels pause the world; never leave a direction or button held behind them.
+func _release_hidden() -> void:
+	# Cancel movement at the page change itself. Two physics ticks may
+	# run before the next render on slower touchscreens.
 	if hud.page != Hud.Page.PLAY and _stick_id >= 0:
 		_release_stick()
+	if _held.is_empty():
+		return
 	var shown := _buttons().map(func(b): return b[0])
 	for finger in _held.keys():
 		if not shown.has(_held[finger]):
 			Input.action_release(_held[finger])
 			_held.erase(finger)
+
+
+func _process(_delta: float) -> void:
+	# Some actions also disappear during scripted changes in the world.
+	if not _held.is_empty():
+		_release_hidden()
 	_canvas.queue_redraw()
 
 

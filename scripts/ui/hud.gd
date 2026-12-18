@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Full-size panels pause the world, including the clocks behind attack cues.
 ## A one-tick close barrier prevents a confirmation from also waking a titan.
 signal travelled
+signal page_changed
 enum Page { PLAY, GEMS, MAP, DOWN, RETREAT, END }
 
 const FONT := preload("res://assets/fonts/fusion-pixel/fusion-pixel-12px-proportional-zh_tw.ttf")
@@ -79,8 +80,10 @@ func show_notice(title: String, info: String) -> void:
 func _victory(hue: int, first: bool, trial: bool) -> void:
 	if trial:
 		show_notice("無傷討伐", "%s　金印 %d／4" % [Crystals.TITLES[hue], Run.flawless.size()])
-	elif first and Run.complete():
+	elif first and hue == Room.FINAL and Run.complete():
 		open(Page.END)
+	elif first and hue == Crystals.Hue.EMBER:
+		show_notice("古樹之下", "盤根鬆開，樹下露出一段往下的石階。")
 	elif first:
 		var info := "已裝入身法槽" if Run.crystals.size() == 2 else "可在雙晶介面更換"
 		if Run.can_challenge(0):
@@ -103,9 +106,10 @@ func open(next: Page) -> void:
 	_markers.visible = _map.visible
 	if page == Page.GEMS:
 		focus = 0
-		cursor = maxi(Run.weapon, 0)
+		cursor = clampi(Run.weapon, 0, 3)
 	if page == Page.MAP:
 		marked = Basin.closest(world.player.position, Basin.PINS, INF)
+	page_changed.emit()
 	_canvas.queue_redraw()
 
 
@@ -118,11 +122,11 @@ func _physics_process(delta: float) -> void:
 		_unlock = false
 	if page == Page.PLAY:
 		_notice_time -= delta
-		if world.player.state == Player.State.VAULT or (world.boss and world.boss.phase == Titan.FALL):
+		if world.player.state == Player.State.VAULT or world.locked():
 			return
 		if Input.is_action_just_pressed("socket"):
 			open(Page.GEMS)
-		elif Input.is_action_just_pressed("atlas") and world.active < 0:
+		elif Input.is_action_just_pressed("atlas") and world.active < 0 and not world.mirrors:
 			open(Page.MAP)
 		elif Input.is_action_just_pressed("back") and world.active >= 0:
 			open(Page.RETREAT)
@@ -175,8 +179,21 @@ func _cancel_page() -> void:
 func _gem_input() -> void:
 	if Input.is_action_just_pressed("socket"):
 		open(Page.PLAY)
-	elif Input.is_action_just_pressed("atlas") and world.active < 0:
+	elif Input.is_action_just_pressed("atlas") and world.active < 0 and not world.mirrors:
 		open(Page.MAP)
+	elif Run.complete():
+		if Input.is_action_just_pressed("swap"):
+			_swap()
+		elif Input.is_action_just_pressed("move_up") or Input.is_action_just_pressed("move_down"):
+			_select(1 - focus)
+		elif Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
+			cursor = posmod(cursor + (1 if Input.is_action_just_pressed("move_right") else -1), 4)
+			_tip_time = 0
+			Fx.sound(self,"note%d" % cursor)
+		elif _accept():
+			_equip()
+	elif Run.knows_fade() or world.mirrors:
+		return
 	elif Input.is_action_just_pressed("swap"):
 		_swap()
 	elif Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
@@ -230,13 +247,17 @@ func _equip() -> void:
 	if Run.equip(focus, cursor):
 		Fx.sound(self, "note%d" % cursor)
 		_hint("已裝入" + ("武器槽" if focus == 0 else "身法槽"))
-	elif Run.crystals.has(cursor):
+	elif Run.owns_style(cursor):
 		_hint("需要兩枚不同的水晶")
+	elif Run.stolen.has(cursor):
+		_hint("水晶已被奪走")
 	else:
 		_hint("先取回這枚水晶")
 
 
 func _swap() -> void:
+	if world.mirrors or (Run.knows_fade() and not Run.complete()):
+		return
 	if Run.swap():
 		Fx.sound(self, "parry")
 		_select(focus)
@@ -265,6 +286,17 @@ func _input(event: InputEvent) -> void:
 	if page in [Page.GEMS, Page.MAP] and CLOSE.has_point(at):
 		open(Page.PLAY)
 	elif page == Page.GEMS:
+		if Run.complete():
+			for slot in 2:
+				for hue in 4:
+					if _aspect_rect(slot,hue).has_point(at):
+						focus = slot
+						cursor = hue
+						_equip()
+						return
+			return
+		if Run.knows_fade() or world.mirrors:
+			return
 		for i in 2:
 			if SOCKETS[i].has_point(at):
 				_select(i)
@@ -294,13 +326,13 @@ func _input(event: InputEvent) -> void:
 func tap_icons(at: Vector2) -> bool:
 	if page != Page.PLAY:
 		return false
-	if world.player.state == Player.State.VAULT or (world.boss and world.boss.phase == Titan.FALL):
+	if world.player.state == Player.State.VAULT or world.locked():
 		return false
 	_layout()
 	if Rect2(4, 4, 116, 28).has_point(at):
 		open(Page.GEMS)
 		return true
-	if world.active < 0 and Rect2(_view.x - 114, 4, 110, 28).has_point(at):
+	if world.active < 0 and not world.mirrors and Rect2(_view.x - 114, 4, 110, 28).has_point(at):
 		open(Page.MAP)
 		return true
 	return false
@@ -336,6 +368,25 @@ func _gem(p: Vector2, hue: int, r: int) -> void:
 	var middle := p + Vector2(0, floorf(r * 0.22))
 	if hue < 0:
 		_canvas.draw_polyline(PackedVector2Array([hi, right, lo, left, hi]), DIM)
+		return
+	if hue == Crystals.PRISM:
+		_facet([left,hi,middle],PaletteLib.RED)
+		_facet([hi,right,middle],PaletteLib.YELLOW)
+		_facet([middle,right,lo],PaletteLib.JADE)
+		_facet([left,middle,lo],PaletteLib.LILAC)
+		_canvas.draw_polyline(PackedVector2Array([hi,right,lo,left,hi]),WHITE)
+		_canvas.draw_line(hi,middle,WHITE)
+		_canvas.draw_line(middle,lo,WHITE)
+		return
+	if hue == Crystals.MONO:
+		_facet([left,hi,middle],WHITE)
+		_facet([hi,right,middle],INK)
+		_facet([middle,right,lo],DIM)
+		_facet([left,middle,lo],NIGHT)
+		_canvas.draw_polyline(PackedVector2Array([hi,right,lo,left,hi]),WHITE)
+		_canvas.draw_line(left,middle,WHITE)
+		_canvas.draw_line(hi,middle,DIM)
+		_canvas.draw_line(middle,right,WHITE)
 		return
 	_facet([hi, right, lo, left], PaletteLib.shade(hue))
 	_facet([left, hi, middle], pigment)
@@ -382,31 +433,42 @@ func _paint() -> void:
 func _play() -> void:
 	var hero := world.player
 	_box(Rect2(5, 5, 116, 24), INK, EDGE)
-	for j in Player.MAX_HP:
-		var col := PaletteLib.RED if hero.hp > j else PaletteLib.RED_DARK
-		if world.trial:
-			col = GOLD if j == 0 and hero.hp > 0 else EDGE
-		var x := 11 + 12 * j
-		for k in 4:
-			_canvas.draw_rect(Rect2(x + k, 15 + k, 9 - k * 2, 1), col)
-		_canvas.draw_rect(Rect2(x + 1, 13, 3, 2), col)
-		_canvas.draw_rect(Rect2(x + 5, 13, 3, 2), col)
-		_canvas.draw_rect(Rect2(x + 4, 19, 1, 1), col)
-	if hero.shield:
-		_canvas.draw_line(Vector2(11, 23), Vector2(44, 23), JADE, 2)
-	_gem(Vector2(58, 17), Run.weapon, 9)
-	_gem(Vector2(78, 17), Run.step, 9)
+	if Run.chapter == Run.Chapter.THEFT:
+		for i in 4:
+			_gem(Vector2(18+21*i,17),i if Run.crystals.has(i) else -1,9)
+	else:
+		for j in Player.MAX_HP:
+			var col := PaletteLib.RED if hero.hp > j else PaletteLib.RED_DARK
+			if world.trial:
+				col = GOLD if j == 0 and hero.hp > 0 else EDGE
+			var x := 11 + 12 * j
+			for k in 4:
+				_canvas.draw_rect(Rect2(x + k, 15 + k, 9 - k * 2, 1), col)
+			_canvas.draw_rect(Rect2(x + 1, 13, 3, 2), col)
+			_canvas.draw_rect(Rect2(x + 5, 13, 3, 2), col)
+			_canvas.draw_rect(Rect2(x + 4, 19, 1, 1), col)
+		if hero.shield:
+			_canvas.draw_line(Vector2(11, 23), Vector2(44, 23), JADE, 2)
+		_gem(Vector2(58, 17), Crystals.PRISM if Run.complete() else (Run.weapon if not Run.knows_fade() else -1), 9)
+		_gem(Vector2(78, 17), Crystals.MONO if Run.knows_fade() else Run.step, 9)
 	_label(GameInput.glyph("socket"), 97, 21, DIM)
 	if hero.dash_cd > 0:
-		_canvas.draw_rect(Rect2(70, 26, 16 * (1 - hero.dash_cd / Player.COOLDOWN), 1), GOLD)
+		var x := 50 if Run.knows_fade() else 70
+		_canvas.draw_rect(Rect2(x, 26, 16 * (1 - hero.dash_cd / Player.COOLDOWN), 1), GOLD)
 	if hero.spare or hero.rewind > 0:
 		_canvas.draw_rect(Rect2(86, 12, 3, 3), PaletteLib.tint(Run.step))
+	if Run.knows_fade():
+		var fill := WHITE if Run.faded else DIM
+		_canvas.draw_rect(Rect2(71, 26, 14 * world.fade_charge(), 1),fill)
 	if world.boss:
 		_duel()
 		return
 	_box(Rect2(_view.x - 122, 5, 117, 24), INK, EDGE)
-	_label(Basin.region(hero.position), _view.x - 115, 21, WHITE)
-	_label(GameInput.glyph("atlas"), _view.x - 39, 21, GOLD)
+	if world.mirrors:
+		_center("失落之地・" + world.mirrors.region(), _view.x - 64, 21)
+	else:
+		_label(Basin.region(hero.position), _view.x - 115, 21, WHITE)
+		_label(GameInput.glyph("atlas"), _view.x - 39, 21, GOLD)
 	var prompt := world.prompt()
 	if _notice_time > 0:
 		_box(Rect2(_view.x / 2 - 168, _view.y - 56, 336, 50), INK, EDGE)
@@ -436,6 +498,9 @@ func _chip(i: int) -> Rect2:
 
 
 func _sockets() -> void:
+	if Run.knows_fade() or world.mirrors:
+		_eternal()
+		return
 	_panel("雙晶共鳴")
 	_center(Crystals.style(Run.weapon, Run.step), 240, 35, GOLD)
 	_label("%d／4" % Run.crystals.size(), 376, 34, DIM)
@@ -465,7 +530,7 @@ func _sockets() -> void:
 		_box(chip, EDGE if cursor == i else INK, GOLD if cursor == i else EDGE)
 		_gem(chip.position + Vector2(15, 14), i if owned else -1, 9)
 		_label(Crystals.NAMES[i], chip.position.x + 29, 172, PaletteLib.tint(i) if owned else DIM)
-		var state := "未得"
+		var state := "失落" if Run.stolen.has(i) else "未得"
 		if owned:
 			state = "武器" if i == Run.weapon else ("身法" if i == Run.step else "可用")
 		_label(state, chip.position.x + 64, 172, WHITE if owned else DIM)
@@ -473,7 +538,9 @@ func _sockets() -> void:
 	var action: String = Crystals.WEAPONS[cursor] if focus == 0 else Crystals.STEPS[cursor]
 	_center("%s　%s" % [action, detail], 240, 199, PaletteLib.tint(cursor))
 	var status := "選到另一槽的水晶會自動對調"
-	if not Run.crystals.has(cursor):
+	if Run.stolen.has(cursor):
+		status = "已被無相奪走"
+	elif not Run.crystals.has(cursor):
 		status = "來源　" + Crystals.PLACES[cursor] + ("的赤燼" if cursor == 0 else "・" + Crystals.TITLES[cursor])
 	_center(_tip if _tip_time > 0 else status, 240, 216, WHITE if _tip_time > 0 else DIM)
 	var help := "點選上方的槽，再點下方的水晶裝入　點中間 換 對調　點 × 關閉"
@@ -513,7 +580,7 @@ func _pins(ink: Node2D) -> void:
 
 func _chart() -> void:
 	_panel("失色之谷")
-	_center("討伐 %d／4　記憶 %d／3" % [Run.defeated.size(), Run.echoes.size()], 295, 34, JADE)
+	_center("守護者 %d／4　記憶 %d／3" % [Run.defeated.size(), Run.echoes.size()], 295, 34, JADE)
 	_box(Rect2(31, 44, 258, 178), INK, EDGE)
 	var status := "等待喚醒"
 	var lore: String
@@ -521,7 +588,11 @@ func _chart() -> void:
 		var col := PaletteLib.tint(marked)
 		_center(Crystals.PLACES[marked], 373, 69, col, 24)
 		_center(Crystals.TITLES[marked] + "　" + Crystals.NAMES[marked], 373, 92, WHITE)
-		if Run.flawless.has(marked):
+		if marked == 0 and Run.chapter in [Run.Chapter.ROOTS, Run.Chapter.RETURN]:
+			status = "樹下石階已開啟"
+		elif Run.chapter == Run.Chapter.RETURN:
+			status = "等待復歸"
+		elif Run.flawless.has(marked):
 			status = "已獲金印"
 		elif Run.defeated.has(marked):
 			status = "已復色　可再戰"
@@ -560,12 +631,17 @@ func _dialog() -> void:
 	var ok := "再次挑戰"
 	var cancel := "回到祭場"
 	if page == Page.END:
-		title = "四季重臨"
-		detail = "四枚水晶同時亮起。灰燼裡，長出了第一朵花。"
+		title = "萬色歸一"
+		detail = "四道光凝成彩晶。這一次，世界的顏色由你決定。"
+		_gem(Vector2(146,99), Crystals.PRISM, 16)
+		_gem(Vector2(334,99), Crystals.MONO, 16)
 		ok = "繼續探索"
 	elif page == Page.RETREAT:
 		title = "離開這場試煉？"
 		detail = "保留已取回的水晶，這場戰鬥將重新開始。"
+		if world.active == Room.FINAL:
+			title = "回到古樹？"
+			detail = "保留黑白水晶與失落之地的記憶。" if Run.knows_fade() else "取回本戰失去的水晶，重新開始初戰。"
 		ok = "退出戰鬥"
 		cancel = "繼續戰鬥"
 	_center(title, 240, 108, GOLD if page == Page.END else WHITE, 24)
@@ -573,3 +649,49 @@ func _dialog() -> void:
 	_center(("" if GameInput.touch else GameInput.glyph("attack") + "　") + ok, 240 if page == Page.END else 165, 176, WHITE)
 	if page != Page.END:
 		_center(("" if GameInput.touch else GameInput.glyph("dash") + "　") + cancel, 315, 176, WHITE)
+
+
+func _aspect_rect(slot: int, hue: int) -> Rect2:
+	return Rect2(80 + 92*hue, 152 + 27*slot, 89, 24)
+
+
+func _eternal() -> void:
+	_panel("雙晶共鳴")
+	_center(Crystals.style(Run.weapon, Run.step), 240, 35, GOLD)
+	_label("%d／2" % Run.crystals.size(), 376, 34, DIM)
+	for i in 2:
+		var x := 129 + i*222
+		var hue := Crystals.PRISM if i == 0 else Crystals.MONO
+		var owned := Run.crystals.has(hue)
+		var color := WHITE if owned else DIM
+		_box(SOCKETS[i], INK, GOLD if owned and i == 0 else EDGE)
+		var center := Vector2(x,82)
+		_canvas.draw_arc(center, 27, 0, TAU, 10, EDGE)
+		_canvas.draw_arc(center, 25, -_time, PI-_time, 10, color if owned else EDGE)
+		_gem(center+Vector2(0,roundf(2*sin(_time*3+i))),hue if owned else -1,22)
+		var title := "彩色水晶" if i==0 else "黑白水晶"
+		var text := "四種色相　十二種搭配" if i==0 else GameInput.glyph("fade")+"　褪色／復色"
+		if not owned:
+			title = "失去的色彩" if i==0 else "空槽"
+			text = "曾經握在掌心的四道光" if i==0 else "水面只映出一道影子"
+		_center(title,x,121,color)
+		_center(text,x,137,color)
+	if not Run.complete():
+		_center("無色短刃" if Run.knows_fade() else "失落之地",240,171,GOLD)
+		_center("切換世界時，原地會留下短暫的殘影。" if Run.knows_fade() else "一瞬的自己，還留在鏡中。",240,197,WHITE)
+		_center("點 × 關閉" if GameInput.touch else GameInput.glyph("socket")+"　關閉",240,244)
+		return
+	for slot in 2:
+		_label("武器" if slot==0 else "身法",38,169+27*slot,GOLD if focus==slot else DIM)
+		for hue in 4:
+			var rect := _aspect_rect(slot,hue)
+			var equipped := (Run.weapon if slot==0 else Run.step)==hue
+			var selected := focus==slot and hue==cursor
+			_box(rect, EDGE if equipped else INK, GOLD if selected else (PaletteLib.tint(hue) if equipped else EDGE))
+			var label: String = Crystals.WEAPONS[hue] if slot==0 else Crystals.STEPS[hue]
+			_center(label,rect.get_center().x,rect.position.y+17,PaletteLib.tint(hue))
+	var detail: String = Crystals.CUTS[cursor] if focus==0 else Crystals.DODGES[cursor]
+	_center(_tip if _tip_time>0 else detail,240,217,WHITE)
+	var help := "上下 選列　左右 選色　%s 確認　%s 對調　%s 關閉" % [
+		GameInput.glyph("attack"),GameInput.glyph("swap"),GameInput.glyph("socket")]
+	_center("直接點選彩晶的武器與身法　點 × 關閉" if GameInput.touch else help,240,244)

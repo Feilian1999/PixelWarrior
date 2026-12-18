@@ -20,6 +20,8 @@ func snap() -> void:
 
 
 func _target() -> Vector2:
+	if room.mirrors:
+		return room.mirrors.position + room.mirrors.camera_focus()
 	if room.boss:
 		var duel := room.boss
 		return duel.position + duel.camera_focus()

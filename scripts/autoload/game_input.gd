@@ -12,7 +12,7 @@ const KEYS := {
 	"atlas": [KEY_M],
 	"swap": [KEY_Q],
 	"back": [KEY_ESCAPE],
-	"restart": [KEY_R],
+	"restart": [KEY_R], "fade": [KEY_F],
 }
 const BUTTONS := {
 	"move_left": JOY_BUTTON_DPAD_LEFT, "move_up": JOY_BUTTON_DPAD_UP,
@@ -22,21 +22,22 @@ const BUTTONS := {
 	"swap": JOY_BUTTON_RIGHT_SHOULDER, "back": JOY_BUTTON_B, "restart": JOY_BUTTON_START,
 }
 const AXES := {
+	"fade": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	"move_up": [JOY_AXIS_LEFT_Y, -1.0], "move_down": [JOY_AXIS_LEFT_Y, 1.0],
 	"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
 }
 ## Prompt glyphs per input mode. Touch glyphs match the on-screen buttons.
 const KEY_GLYPHS := {
 	"move": "WASD／方向鍵", "attack": "J", "dash": "K", "interact": "E", "socket": "C",
-	"atlas": "M", "swap": "Q", "back": "Esc", "restart": "R",
+	"atlas": "M", "swap": "Q", "back": "Esc", "restart": "R", "fade": "F",
 }
 const PAD_GLYPHS := {
 	"move": "左搖桿", "attack": "X", "dash": "A", "interact": "Y", "socket": "LB",
-	"atlas": "Back", "swap": "RB", "back": "B", "restart": "Start",
+	"atlas": "Back", "swap": "RB", "back": "B", "restart": "Start", "fade": "RT",
 }
 const TOUCH_GLYPHS := {
 	"move": "左側搖桿", "attack": "斬", "dash": "衝", "interact": "觸", "socket": "晶",
-	"atlas": "圖", "swap": "換", "back": "退", "restart": "試",
+	"atlas": "圖", "swap": "換", "back": "退", "restart": "試", "fade": "褪",
 }
 var pad := false
 ## Last input came from a touchscreen. Starts on for phones and tablets: a web
@@ -61,6 +62,8 @@ func _ready() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = key
 			InputMap.action_add_event(action, ev)
+		if not BUTTONS.has(action):
+			continue
 		var button := InputEventJoypadButton.new()
 		button.button_index = BUTTONS[action]
 		InputMap.action_add_event(action, button)

@@ -2,6 +2,12 @@ class_name Crystals
 ## One identity per pigment. Combat, the atlas and the two sockets share this order.
 enum Hue { EMBER, BRONZE, TIDE, DREAM }
 const EMPTY := -1
+# The four hues still index weapons, landmarks and the original titans.
+# These two are inventory items, never indices into those tables.
+const MONO := 4
+const PRISM := 5
+# Fifth entry in the encounter titles, separate from the crystal inventory.
+const UNSEEN := 4
 const ALL := [Hue.EMBER, Hue.BRONZE, Hue.TIDE, Hue.DREAM]
 const NAMES := ["赤燼", "日金", "潮青", "暮紫"]
 const PALETTES := ["ember", "bronze", "tide", "dream"]
@@ -19,7 +25,7 @@ const DODGES := [
 	"衝刺結束後，水膜延長無敵時間",
 	"一秒內再按一次，瞬移回原位",
 ]
-const TITLES := ["焚冠王", "叩日獸", "潛歌鰩", "織夢蛾"]
+const TITLES := ["焚冠王", "叩日獸", "潛歌鰩", "織夢蛾", "藏色巨神・無相"]
 const PLACES := ["初始之地", "墜鐘原", "回聲潟湖", "無眠花庭"]
 const LORE := [
 	"灰燼之下，古樹仍記得四季。",
@@ -36,6 +42,8 @@ const PAIR := [
 
 
 static func style(weapon: int, step: int) -> String:
+	if weapon == MONO:
+		return "無色短刃"
 	if weapon == EMPTY:
 		return "褪色者"
 	if step == EMPTY:

@@ -8,6 +8,9 @@ const CUES := {
 	"note0": [330, 0.58, 0.0], "note1": [440, 0.58, 0.0], "note2": [554, 0.58, 0.0],
 	"bloom": [784, 0.65, 0.008], "close": [210, 0.36, 0.09], "hoof": [76, 0.19, 0.12],
 	"wing": [325, 0.36, 0.24], "cinder": [114, 0.18, 0.4], "draw": [452, 0.54, 0.045],
+	"ebb": [724, 0.56, 0.03], "flow": [362, 0.54, 0.02], "clasp": [346, 0.86, 0.035],
+	"palm": [62, 0.65, 0.22], "rob": [196, 1.05, 0.06], "tear": [104, 1.38, 0.20],
+	"umbra": [92, 0.72, 0.02], "fuse": [294, 2.10, 0.0],
 	"note3": [660, 0.58, 0.0], "awaken": [88, 1.25, 0.04], "win": [330, 1.7, 0.0],
 }
 static var sounds := {}
@@ -66,6 +69,10 @@ static func _sample(kind: String) -> AudioStreamWAV:
 		pitch = 0.35
 	elif kind.begins_with("note") or kind in ["win", "gong", "awaken", "bloom"]:
 		pitch = 0.0
+	elif kind in ["flow", "umbra"]:
+		pitch = 0.27
+	elif kind in ["clasp", "fuse"]:
+		pitch = 0
 	for i in n:
 		var t := float(i) / n
 		var a := float(TAU * spec[0] * i / stream.mix_rate)
@@ -78,7 +85,17 @@ static func _sample(kind: String) -> AudioStreamWAV:
 			tone = 0.48 * (tone + sin(a*0.499) + sin(a*1.51)*0.4 + sin(a*2.73)*0.25)
 		if kind == "win":
 			tone += sin(a * 1.5) * 0.62 + sin(a * 1.25) * 0.3
+		if kind == "fuse":
+			tone = (sin(a) + sin(a*1.25)*smoothstep(0.03,0.1,t) + sin(a*1.5)*smoothstep(0.09,0.16,t) + sin(a*2.0)*smoothstep(0.15,0.23,t)) * 0.68
+		elif kind == "clasp":
+			tone = sin(a*0.5) + 0.68*sin(a*2.73) + 0.45*sin(a*4.11)
+		elif kind in ["ebb", "flow", "rob"]:
+			tone += 0.5*sin(a*1.5*(1.0+t*pitch)) + 0.29*sin(a*2.01)
+		elif kind in ["palm", "tear", "umbra"]:
+			tone += 0.65*sin(a*0.71) + 0.3*sin(a*1.93)
+		if kind == "umbra":
+			tone *= 0.42 + 0.58 * pow(cos(PI * (2.0*t + t*t)), 4)
 		var value := lerpf(tone, rng.randf_range(-1, 1), spec[2])
-		samples.encode_s16(i * 2, int(value * pow(1 - t, 2) * minf(1, i / 60.0) * 10500))
+		samples.encode_s16(i * 2, clampi(int(value * pow(1 - t, 2) * minf(1, i / 60.0) * 10500), -32768, 32767))
 	stream.data = samples
 	return stream
