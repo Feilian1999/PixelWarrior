@@ -35,21 +35,28 @@ var _unlock := false
 var _reset := 0.0
 var _tip := ""
 var _tip_time := 0.0
+## Full-size panels keep their 480×270 layout and sit centered in the view.
+var _view := Vector2(480, 270)
+var _off := Vector2.ZERO
 
 
 func _ready() -> void:
 	layer = 10
 	process_physics_priority = -10
+	_view = Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+			ProjectSettings.get_setting("display/window/size/viewport_height"))
+	_off = ((_view - Vector2(480, 270)) / 2).floor()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_canvas)
 	_map.texture = CHART
 	_map.centered = false
-	_map.position = CHART_AT
+	_map.position = CHART_AT + _off
 	_map.material = PaletteLib.make("basin")
 	_map.visible = false
 	add_child(_map)
 	_markers.visible = false
+	_markers.position = _off
 	add_child(_markers)
 	_markers.draw.connect(_pins.bind(_markers))
 	_canvas.draw.connect(_paint)
@@ -249,9 +256,11 @@ func _input(event: InputEvent) -> void:
 			return
 		if Rect2(4, 4, 116, 28).has_point(at):
 			open(Page.GEMS)
-		elif world.active < 0 and Rect2(366, 4, 110, 28).has_point(at):
+		elif world.active < 0 and Rect2(_view.x - 114, 4, 110, 28).has_point(at):
 			open(Page.MAP)
-	elif page in [Page.GEMS, Page.MAP] and CLOSE.has_point(at):
+		return
+	at -= _off
+	if page in [Page.GEMS, Page.MAP] and CLOSE.has_point(at):
 		open(Page.PLAY)
 	elif page == Page.GEMS:
 		for i in 2:
@@ -326,7 +335,8 @@ func _gem(p: Vector2, hue: int, r: int) -> void:
 
 
 func _panel(title: String) -> void:
-	_canvas.draw_rect(Rect2(0, 0, 480, 270), Color(0.025, 0.022, 0.065, 0.76))
+	_canvas.draw_rect(Rect2(Vector2.ZERO, _view), Color(0.025, 0.022, 0.065, 0.76))
+	_canvas.draw_set_transform(_off)
 	_box(Rect2(19, 9, 442, 252), INK, DIM)
 	_box(Rect2(22, 12, 436, 246), NIGHT, EDGE)
 	for x in [24, 456]:
@@ -338,6 +348,7 @@ func _panel(title: String) -> void:
 
 
 func _paint() -> void:
+	_canvas.draw_set_transform(Vector2.ZERO)
 	match page:
 		Page.PLAY:
 			_play()
@@ -374,22 +385,22 @@ func _play() -> void:
 	if world.boss:
 		_duel()
 		return
-	_box(Rect2(358, 5, 117, 24), INK, EDGE)
-	_label(Basin.region(hero.position), 365, 21, WHITE)
-	_label("Back" if GameInput.pad else "M", 441, 21, GOLD)
+	_box(Rect2(_view.x - 122, 5, 117, 24), INK, EDGE)
+	_label(Basin.region(hero.position), _view.x - 115, 21, WHITE)
+	_label("Back" if GameInput.pad else "M", _view.x - 39, 21, GOLD)
 	var prompt := world.prompt()
 	if _notice_time > 0:
-		_box(Rect2(72, 214, 336, 50), INK, EDGE)
-		_center(_notice, 240, 238, WHITE, 24)
-		_center(_detail, 240, 256, JADE)
+		_box(Rect2(_view.x / 2 - 168, _view.y - 56, 336, 50), INK, EDGE)
+		_center(_notice, _view.x / 2, _view.y - 32, WHITE, 24)
+		_center(_detail, _view.x / 2, _view.y - 14, JADE)
 	elif prompt != "":
 		_band(prompt, WHITE)
 
 
 func _band(text: String, col: Color) -> void:
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 26
-	_box(Rect2(roundf(240 - width / 2), 244, width, 21), INK, EDGE)
-	_center(text, 240, 259, col)
+	_box(Rect2(roundf(_view.x / 2 - width / 2), _view.y - 26, width, 21), INK, EDGE)
+	_center(text, _view.x / 2, _view.y - 11, col)
 
 
 func _duel() -> void:
@@ -397,8 +408,8 @@ func _duel() -> void:
 	var enemy := world.boss
 	if enemy.phase != Titan.INTRO:
 		return
-	_box(Rect2(173, 5, 134, 23), INK, GOLD if world.trial else EDGE)
-	_center(Crystals.TITLES[enemy.hue] + ("　無傷" if world.trial else ""), 240, 21, enemy.pigment)
+	_box(Rect2(_view.x / 2 - 67, 5, 134, 23), INK, GOLD if world.trial else EDGE)
+	_center(Crystals.TITLES[enemy.hue] + ("　無傷" if world.trial else ""), _view.x / 2, 21, enemy.pigment)
 
 
 func _chip(i: int) -> Rect2:
@@ -517,7 +528,8 @@ func _chart() -> void:
 
 
 func _dialog() -> void:
-	_canvas.draw_rect(Rect2(0, 0, 480, 270), Color(0.05, 0.04, 0.09, 0.62))
+	_canvas.draw_rect(Rect2(Vector2.ZERO, _view), Color(0.05, 0.04, 0.09, 0.62))
+	_canvas.draw_set_transform(_off)
 	_box(Rect2(74, 73, 332, 125), NIGHT, GOLD if page == Page.END else EDGE)
 	var title := "試煉中斷" if world.trial else "你褪色了"
 	var detail: String = Crystals.TITLES[world.active] if world.active >= 0 else ""

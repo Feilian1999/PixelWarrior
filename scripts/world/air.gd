@@ -19,13 +19,13 @@ func _draw() -> void:
 	if not cam:
 		return
 	var center := cam.get_screen_center_position()
-	var view := Rect2(center - Vector2(310, 215), Vector2(620, 430))
+	var view := Rect2(center - Vector2(390, 260), Vector2(780, 520))
 	for f in FALLS:
 		if view.has_point(f * 1.5):
 			_waterfall((f * 1.5).round())
 	for i in 36:
 		var p := Vector2(i * 127 + sin(time + i) * 7, i * 37 - time * (4 + i % 8))
-		p = center + (p - center + Vector2(256, 150)).posmodv(Vector2(512, 300)) - Vector2(256, 150)
+		p = center + (p - center + Vector2(336, 195)).posmodv(Vector2(672, 390)) - Vector2(336, 195)
 		var col := PaletteLib.DUSK
 		if Run.defeated.size() > 0 and i % 2 == 0:
 			col = PaletteLib.tint(Run.defeated[i % Run.defeated.size()])

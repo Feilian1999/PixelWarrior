@@ -4,7 +4,7 @@ Instructions for AI coding agents (Codex, Claude Code, …) working in this repo
 
 ## Project
 
-- Godot **4.8**, GDScript, GL Compatibility renderer, web-first. Native resolution 480×270, integer scaling.
+- Godot **4.8**, GDScript, GL Compatibility renderer, web-first. Native resolution 640×360, integer scaling. Full-screen HUD panels keep a 480×270 layout centered in the view (`hud.gd` `_off`).
 - Game: 2D top-down action roguelite "遺失的色彩". Player text is Traditional Chinese (zh-TW).
 - Nodes are currently built in code (`scripts/`), `scenes/main.tscn` is the entry point.
 
